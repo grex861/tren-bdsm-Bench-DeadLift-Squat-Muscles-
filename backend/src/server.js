@@ -22,8 +22,8 @@ if (!fs.existsSync(dataDir)) {
 app.use(cors());
 app.use(express.json());
 
-// Serve static files from frontend build
-app.use(express.static(path.join(__dirname, '..', '..', 'frontend', 'build')));
+// Serve static files from frontend
+app.use(express.static(path.join(__dirname, '..', '..', 'frontend', 'static')));
 
 // API Routes
 app.use('/api/auth', authRoutes);
@@ -37,7 +37,7 @@ app.get('/api/health', (req, res) => {
 
 // Fallback to frontend for SPA routing
 app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, '..', '..', 'frontend', 'build', 'index.html'));
+  res.sendFile(path.join(__dirname, '..', '..', 'frontend', 'static', 'index.html'));
 });
 
 // Error handling middleware

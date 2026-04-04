@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#1a1a2e" />
+  <meta name="description" content="TREN - AI Fitness Trainer" />
+  <title>TREN — AI Fitness Trainer</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-dark: #0f0f1a;
+      --bg-card: #1a1a2e;
+      --bg-input: #16213e;
+      --accent: #e94560;
+      --accent-hover: #ff6b81;
+      --text-primary: #eaeaea;
+      --text-secondary: #a0a0b0;
+      --border: #2a2a4a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Inter', sans-serif;
+      background-color: var(--bg-dark);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { color: var(--accent-hover); }
+
+    .navbar-custom {
+      background-color: var(--bg-card) !important;
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+    }
+    .navbar-custom .navbar-brand {
+      font-weight: 900;
+      font-size: 1.5rem;
+      color: var(--accent) !important;
+      letter-spacing: 2px;
+    }
+    .navbar-custom .nav-link { color: var(--text-primary) !important; }
+    .navbar-custom .nav-link:hover { color: var(--accent) !important; }
+
+    .btn-tren {
+      background-color: var(--accent);
+      color: white;
+      border: none;
+      padding: 0.6rem 1.5rem;
+      border-radius: 8px;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+    .btn-tren:hover { background-color: var(--accent-hover); color: white; transform: translateY(-1px); }
+    .btn-tren:disabled { opacity: 0.6; transform: none; }
+
+    .btn-outline-tren {
+      background-color: transparent;
+      color: var(--accent);
+      border: 2px solid var(--accent);
+      padding: 0.5rem 1.4rem;
+      border-radius: 8px;
+      font-weight: 600;
+    }
+    .btn-outline-tren:hover { background-color: var(--accent); color: white; }
+
+    .card-tren {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+    }
+    .form-control-tren, .form-select-tren {
+      background-color: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+    }
+    .form-control-tren:focus, .form-select-tren:focus {
+      background-color: var(--bg-input);
+      border-color: var(--accent);
+      color: var(--text-primary);
+      box-shadow: 0 0 0 3px rgba(233, 69, 96, 0.2);
+    }
+    .form-control-tren::placeholder { color: var(--text-secondary); }
+    .form-select-tren option { background-color: var(--bg-input); color: var(--text-primary); }
+
+    .hero { text-align: center; padding: 4rem 1rem; }
+    .hero h1 {
+      font-size: 3rem;
+      font-weight: 900;
+      background: linear-gradient(135deg, var(--accent), #ff6b81);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 1rem;
+    }
+    .hero p { font-size: 1.25rem; color: var(--text-secondary); max-width: 600px; margin: 0 auto 2rem; }
+
+    .auth-container { min-height: calc(100vh - 200px); display: flex; align-items: center; justify-content: center; padding: 2rem 1rem; }
+    .auth-card { max-width: 420px; width: 100%; }
+    .auth-card h2 { color: var(--accent); margin-bottom: 0.5rem; }
+
+    .chat-container { max-width: 700px; margin: 0 auto; padding: 1rem; }
+    .chat-messages {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      min-height: 400px;
+      max-height: 600px;
+      overflow-y: auto;
+      margin-bottom: 1rem;
+    }
+    .chat-message {
+      margin-bottom: 1rem;
+      padding: 0.75rem 1rem;
+      border-radius: 12px;
+      max-width: 85%;
+      word-wrap: break-word;
+    }
+    .chat-message.bot { background-color: var(--bg-input); border: 1px solid var(--border); margin-right: auto; }
+    .chat-message.user { background-color: var(--accent); margin-left: auto; }
+    .chat-message .sender { font-weight: 700; font-size: 0.8rem; margin-bottom: 0.25rem; opacity: 0.8; }
+    .chat-message .text { font-size: 0.95rem; line-height: 1.5; white-space: pre-wrap; }
+    .chat-message .text strong { color: var(--accent-hover); }
+    .chat-message.bot .text strong { color: var(--accent); }
+
+    .chat-input-area { display: flex; gap: 0.5rem; }
+    .chat-input-area input { flex: 1; }
+
+    .nutrition-container { max-width: 600px; margin: 0 auto; padding: 1rem; }
+    .macro-card { text-align: center; padding: 1rem; border-radius: 12px; background: var(--bg-input); border: 1px solid var(--border); }
+    .macro-card .value { font-size: 2rem; font-weight: 900; color: var(--accent); }
+    .macro-card .label { color: var(--text-secondary); font-size: 0.9rem; }
+
+    .footer {
+      text-align: center;
+      padding: 2rem 1rem;
+      color: var(--text-secondary);
+      font-size: 0.85rem;
+      border-top: 1px solid var(--border);
+      margin-top: auto;
+    }
+
+    @media (max-width: 768px) {
+      .hero h1 { font-size: 2rem; }
+      .chat-messages { min-height: 300px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav class="navbar navbar-expand-lg navbar-dark navbar-custom">
+  <div class="container">
+    <a class="navbar-brand" href="#" onclick="nav('home'); return false;">TREN</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navbarNav">
+      <ul class="navbar-nav ms-auto" id="navLinks">
+        <!-- filled by JS -->
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<!-- CONTENT -->
+<main id="app" class="flex-grow-1"></main>
+
+<!-- FOOTER -->
+<footer class="footer">&copy; 2026 TREN — Bench, Deadlift, Squat, Muscles.</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ─── State ────────────────────────────────────────
+let user = null;
+let token = null;
+try {
+  const u = localStorage.getItem('tren_user');
+  const t = localStorage.getItem('tren_token');
+  if (u && t) { user = JSON.parse(u); token = t; }
+} catch(e) {}
+
+// ─── Auth helpers ──────────────────────────────────
+function login(u, t) {
+  user = u; token = t;
+  localStorage.setItem('tren_user', JSON.stringify(u));
+  localStorage.setItem('tren_token', t);
+  renderNav();
+}
+function logout() {
+  user = null; token = null;
+  localStorage.removeItem('tren_user');
+  localStorage.removeItem('tren_token');
+  renderNav();
+  nav('home');
+}
+function isLoggedIn() { return !!token; }
+
+// ─── Router ────────────────────────────────────────
+function nav(page) {
+  if ((page === 'chat' || page === 'nutrition') && !isLoggedIn()) { nav('login'); return; }
+  const pages = { home: renderHome, login: renderLogin, register: renderRegister, chat: renderChat, nutrition: renderNutrition };
+  const fn = pages[page] || renderHome;
+  document.getElementById('app').innerHTML = '';
+  fn();
+  // close mobile menu
+  const el = document.getElementById('navbarNav');
+  if (el && el.classList.contains('show')) {
+    new bootstrap.Collapse(el).hide();
+  }
+  window.scrollTo(0, 0);
+}
+
+// ─── Nav rendering ─────────────────────────────────
+function renderNav() {
+  const ul = document.getElementById('navLinks');
+  if (isLoggedIn()) {
+    ul.innerHTML = `
+      <li class="nav-item"><a class="nav-link" href="#" onclick="nav('chat'); return false;">💬 AI Trainer</a></li>
+      <li class="nav-item"><a class="nav-link" href="#" onclick="nav('nutrition'); return false;">🍽️ Nutrition</a></li>
+      <li class="nav-item dropdown">
+        <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">👤 ${escHtml(user.username)}</a>
+        <ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="#" onclick="logout(); return false;">Logout</a></li></ul>
+      </li>`;
+  } else {
+    ul.innerHTML = `
+      <li class="nav-item"><a class="nav-link" href="#" onclick="nav('login'); return false;">Login</a></li>
+      <li class="nav-item"><a class="nav-link" href="#" onclick="nav('register'); return false;">Register</a></li>`;
+  }
+}
+
+// ─── Pages ─────────────────────────────────────────
+
+function renderHome() {
+  document.getElementById('app').innerHTML = `
+    <div class="hero">
+      <h1>TREN</h1>
+      <p>Your AI-powered fitness trainer. Get personalized nutrition plans, workout advice, and coaching.</p>
+      <div class="d-flex gap-3 justify-content-center flex-wrap">
+        <button class="btn btn-tren btn-lg" onclick="nav('${isLoggedIn() ? 'chat' : 'register'}')">${isLoggedIn() ? 'Go to Chat' : 'Get Started Free'}</button>
+        ${!isLoggedIn() ? '<button class="btn btn-outline-tren btn-lg" onclick="nav(\'login\')">Login</button>' : ''}
+      </div>
+    </div>
+    <div class="container mb-5">
+      <div class="row g-4">
+        <div class="col-md-4">
+          <div class="card-tren h-100 text-center">
+            <div style="font-size:2.5rem">💬</div>
+            <h4 class="mt-3">AI Fitness Coach</h4>
+            <p style="color:var(--text-secondary)">Chat with our AI trainer anytime. Get advice on exercises, form, programming.</p>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="card-tren h-100 text-center">
+            <div style="font-size:2.5rem">🍽️</div>
+            <h4 class="mt-3">Nutrition Plans</h4>
+            <p style="color:var(--text-secondary)">Calculate your daily macros — cut, bulk, or maintain.</p>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="card-tren h-100 text-center">
+            <div style="font-size:2.5rem">📊</div>
+            <h4 class="mt-3">Track Progress</h4>
+            <p style="color:var(--text-secondary)">More features coming soon — logging, charts, programs.</p>
+          </div>
+        </div>
+      </div>
+      <div class="card-tren text-center p-4 mt-4">
+        <h3 style="color:var(--accent)">🏋️ Bench · Deadlift · Squat · Muscles</h3>
+        <p class="mb-0" style="color:var(--text-secondary)">Train hard, eat right, recover well.</p>
+      </div>
+    </div>`;
+}
+
+function renderLogin() {
+  if (isLoggedIn()) { nav('chat'); return; }
+  document.getElementById('app').innerHTML = `
+    <div class="auth-container">
+      <div class="card-tren auth-card">
+        <h2>Welcome Back</h2>
+        <p style="color:var(--text-secondary);margin-bottom:1.5rem">Login to continue training</p>
+        <div id="authError"></div>
+        <form id="loginForm">
+          <div class="mb-3">
+            <label class="form-label">Email</label>
+            <input type="email" class="form-control form-control-tren" id="loginEmail" placeholder="you@example.com" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Password</label>
+            <input type="password" class="form-control form-control-tren" id="loginPass" placeholder="••••••••" required>
+          </div>
+          <button type="submit" class="btn btn-tren w-100" id="loginBtn">Login</button>
+        </form>
+        <p class="text-center mt-3" style="color:var(--text-secondary)">No account? <a href="#" onclick="nav('register');return false;">Register</a></p>
+      </div>
+    </div>`;
+  document.getElementById('loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('loginBtn');
+    btn.disabled = true; btn.textContent = 'Logging in...';
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPass').value })
+      });
+      const data = await res.json();
+      if (!res.ok) { document.getElementById('authError').innerHTML = `<div class="alert alert-danger">${escHtml(data.error)}</div>`; }
+      else { login(data.user, data.token); nav('chat'); }
+    } catch(err) { document.getElementById('authError').innerHTML = '<div class="alert alert-danger">Network error</div>'; }
+    btn.disabled = false; btn.textContent = 'Login';
+  };
+}
+
+function renderRegister() {
+  if (isLoggedIn()) { nav('chat'); return; }
+  document.getElementById('app').innerHTML = `
+    <div class="auth-container">
+      <div class="card-tren auth-card">
+        <h2>Join TREN</h2>
+        <p style="color:var(--text-secondary);margin-bottom:1.5rem">Create an account and start your fitness journey</p>
+        <div id="authError"></div>
+        <form id="regForm">
+          <div class="mb-3">
+            <label class="form-label">Username</label>
+            <input type="text" class="form-control form-control-tren" id="regUser" placeholder="IronLifter99" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Email</label>
+            <input type="email" class="form-control form-control-tren" id="regEmail" placeholder="you@example.com" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Password</label>
+            <input type="password" class="form-control form-control-tren" id="regPass" placeholder="••••••••" required minlength="6">
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Confirm Password</label>
+            <input type="password" class="form-control form-control-tren" id="regPass2" placeholder="••••••••" required>
+          </div>
+          <button type="submit" class="btn btn-tren w-100" id="regBtn">Register</button>
+        </form>
+        <p class="text-center mt-3" style="color:var(--text-secondary)">Have an account? <a href="#" onclick="nav('login');return false;">Login</a></p>
+      </div>
+    </div>`;
+  document.getElementById('regForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const p1 = document.getElementById('regPass').value;
+    const p2 = document.getElementById('regPass2').value;
+    if (p1 !== p2) { document.getElementById('authError').innerHTML = '<div class="alert alert-danger">Passwords do not match</div>'; return; }
+    const btn = document.getElementById('regBtn');
+    btn.disabled = true; btn.textContent = 'Creating account...';
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: document.getElementById('regUser').value, email: document.getElementById('regEmail').value, password: p1 })
+      });
+      const data = await res.json();
+      if (!res.ok) { document.getElementById('authError').innerHTML = `<div class="alert alert-danger">${escHtml(data.error)}</div>`; }
+      else { login(data.user, data.token); nav('chat'); }
+    } catch(err) { document.getElementById('authError').innerHTML = '<div class="alert alert-danger">Network error</div>'; }
+    btn.disabled = false; btn.textContent = 'Register';
+  };
+}
+
+function renderChat() {
+  if (!isLoggedIn()) { nav('login'); return; }
+  document.getElementById('app').innerHTML = `
+    <div class="chat-container">
+      <h3 class="text-center mb-3" style="color:var(--accent)">💬 AI Fitness Trainer</h3>
+      <div class="chat-messages" id="chatMessages"></div>
+      <form id="chatForm" class="chat-input-area">
+        <input type="text" class="form-control form-control-tren" id="chatInput" placeholder="Ask your trainer anything..." autocomplete="off">
+        <button type="submit" class="btn btn-tren" id="chatSendBtn">Send</button>
+      </form>
+    </div>`;
+
+  const welcomeText = `Hey ${escHtml(user.username)}! 💪 I'm your AI fitness trainer. Ask me about:\\n\\n` +
+    `🏋️ *Workouts* — training programs, exercise form\\n` +
+    `🍽️ *Nutrition* — diet advice, protein intake\\n` +
+    `😴 *Recovery* — sleep, rest days\\n` +
+    `💊 *Supplements* — creatine, vitamins\\n` +
+    `🔥 *Motivation* — when you need that push\\n\\n` +
+    `Try asking: "How much protein do I need?" or "Give me a workout plan"`;
+
+  addChatMessage('bot', welcomeText);
+
+  document.getElementById('chatForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('chatInput');
+    const msg = input.value.trim();
+    if (!msg) return;
+    addChatMessage('user', msg);
+    input.value = '';
+    const btn = document.getElementById('chatSendBtn');
+    btn.disabled = true;
+    addChatMessage('bot', '⏳ Thinking...');
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        body: JSON.stringify({ message: msg })
+      });
+      const data = await res.json();
+      // remove thinking message
+      const msgs = document.getElementById('chatMessages');
+      if (msgs.lastElementChild && msgs.lastElementChild.querySelector('.text')?.textContent.includes('⏳')) {
+        msgs.removeChild(msgs.lastElementChild);
+      }
+      addChatMessage('bot', res.ok ? data.response : '⚠️ Error. Try again.');
+    } catch(err) {
+      const msgs = document.getElementById('chatMessages');
+      if (msgs.lastElementChild) msgs.removeChild(msgs.lastElementChild);
+      addChatMessage('bot', '⚠️ Connection error.');
+    }
+    btn.disabled = false;
+  };
+}
+
+function renderNutrition() {
+  if (!isLoggedIn()) { nav('login'); return; }
+  document.getElementById('app').innerHTML = `
+    <div class="nutrition-container">
+      <h3 class="text-center mb-4" style="color:var(--accent)">🍽️ Nutrition Calculator</h3>
+      <div class="card-tren">
+        <form id="nutForm">
+          <div class="row">
+            <div class="col-md-6 mb-3">
+              <label class="form-label">Weight (kg)</label>
+              <input type="number" class="form-control form-control-tren" id="nutW" placeholder="80" min="30" max="300" required>
+            </div>
+            <div class="col-md-6 mb-3">
+              <label class="form-label">Height (cm)</label>
+              <input type="number" class="form-control form-control-tren" id="nutH" placeholder="180" min="100" max="250" required>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-md-6 mb-3">
+              <label class="form-label">Age</label>
+              <input type="number" class="form-control form-control-tren" id="nutA" placeholder="25" min="14" max="100" required>
+            </div>
+            <div class="col-md-6 mb-3">
+              <label class="form-label">Gender</label>
+              <select class="form-select form-select-tren" id="nutG">
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+              </select>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Activity Level</label>
+            <select class="form-select form-select-tren" id="nutAct">
+              <option value="sedentary">Sedentary (office job, no exercise)</option>
+              <option value="light">Light (1-3 days/week)</option>
+              <option value="moderate" selected>Moderate (3-5 days/week)</option>
+              <option value="active">Active (6-7 days/week)</option>
+              <option value="very_active">Very Active (athlete, 2x/day)</option>
+            </select>
+          </div>
+          <div class="mb-4">
+            <label class="form-label">Goal</label>
+            <select class="form-select form-select-tren" id="nutGoal">
+              <option value="cut">Cut (fat loss)</option>
+              <option value="maintenance" selected>Maintenance (recomp)</option>
+              <option value="bulk">Bulk (muscle gain)</option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn-tren w-100" id="nutBtn">Calculate Macros</button>
+        </form>
+      </div>
+      <div id="nutError"></div>
+      <div id="nutResult"></div>
+    </div>`;
+  document.getElementById('nutForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('nutBtn');
+    btn.disabled = true; btn.textContent = 'Calculating...';
+    document.getElementById('nutResult').innerHTML = '';
+    try {
+      const res = await fetch('/api/nutrition/calculate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        body: JSON.stringify({
+          weight_kg: parseFloat(document.getElementById('nutW').value),
+          height_cm: parseFloat(document.getElementById('nutH').value),
+          age: parseInt(document.getElementById('nutA').value),
+          gender: document.getElementById('nutG').value,
+          activity_level: document.getElementById('nutAct').value,
+          goal: document.getElementById('nutGoal').value
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) { document.getElementById('nutError').innerHTML = `<div class="alert alert-danger">${escHtml(data.error)}</div>`; }
+      else {
+        document.getElementById('nutError').innerHTML = '';
+        const totalCal = data.macros.protein * 4 + data.macros.carbs * 4 + data.macros.fats * 9;
+        document.getElementById('nutResult').innerHTML = `
+          <h4 class="text-center mb-3">Your Daily Targets</h4>
+          <div class="row g-3 mb-3">
+            <div class="col-6 col-md-3"><div class="macro-card"><div class="value">${data.bmr}</div><div class="label">BMR (kcal)</div></div></div>
+            <div class="col-6 col-md-3"><div class="macro-card"><div class="value">${data.tdee}</div><div class="label">TDEE (kcal)</div></div></div>
+            <div class="col-6 col-md-3"><div class="macro-card"><div class="value">${data.macros.protein}g</div><div class="label">Protein</div></div></div>
+            <div class="col-6 col-md-3"><div class="macro-card"><div class="value">${data.macros.carbs}g</div><div class="label">Carbs</div></div></div>
+          </div>
+          <div class="row g-3 mb-3">
+            <div class="col-6 col-md-3"><div class="macro-card"><div class="value">${data.macros.fats}g</div><div class="label">Fats</div></div></div>
+            <div class="col-6 col-md-3"><div class="macro-card"><div class="value">${totalCal}</div><div class="label">Total Calories</div></div></div>
+            <div class="col-12 col-md-6">
+              <div class="macro-card" style="text-align:left">
+                <div class="label" style="font-weight:600">Goal:</div>
+                <div style="color:var(--accent);font-weight:700;text-transform:capitalize">${data.goal}</div>
+                <div class="label mt-2" style="font-size:0.8rem">💡 ${escHtml(data.message)}</div>
+              </div>
+            </div>
+          </div>
+          <div class="card-tren mt-3">
+            <h6 style="color:var(--accent)">📋 Meal Timing Tips</h6>
+            <ul style="color:var(--text-secondary);padding-left:1.2rem">
+              <li>Spread protein across 4-5 meals (${Math.round(data.macros.protein/4)}-${Math.round(data.macros.protein/5)}g per meal)</li>
+              <li>Eat carbs 2-3 hours before training for energy</li>
+              <li>Don't neglect fats — they're essential for hormones</li>
+              <li>Hit your daily total first, timing is secondary</li>
+            </ul>
+          </div>`;
+      }
+    } catch(err) { document.getElementById('nutError').innerHTML = '<div class="alert alert-danger">Network error</div>'; }
+    btn.disabled = false; btn.textContent = 'Calculate Macros';
+  };
+}
+
+// ─── Chat helpers ──────────────────────────────────
+function addChatMessage(sender, text) {
+  const msgs = document.getElementById('chatMessages');
+  const div = document.createElement('div');
+  div.className = 'chat-message ' + sender;
+  div.innerHTML = `<div class="sender">${sender === 'bot' ? '🤖 TREN Coach' : '👤 ' + escHtml(user ? user.username : 'You')}</div><div class="text">${renderMd(text)}</div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function renderMd(text) {
+  return escHtml(text).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\\n/g, '<br>');
+}
+
+function escHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+// ─── Init ──────────────────────────────────────────
+renderNav();
+nav('home');
+</script>
+</body>
+</html>
