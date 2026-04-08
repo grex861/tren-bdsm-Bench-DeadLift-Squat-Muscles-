@@ -8,6 +8,7 @@
   <title>TREN — AI Fitness Trainer</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <style>
     :root {
       --bg-dark: #0f0f1a;
@@ -206,8 +207,8 @@ function isLoggedIn() { return !!token; }
 
 // ─── Router ────────────────────────────────────────
 function nav(page) {
-  if ((page === 'chat' || page === 'nutrition') && !isLoggedIn()) { nav('login'); return; }
-  const pages = { home: renderHome, login: renderLogin, register: renderRegister, chat: renderChat, nutrition: renderNutrition };
+  if ((page === 'chat' || page === 'nutrition' || page === 'profile') && !isLoggedIn()) { nav('login'); return; }
+  const pages = { home: renderHome, login: renderLogin, register: renderRegister, chat: renderChat, nutrition: renderNutrition, profile: renderProfile };
   const fn = pages[page] || renderHome;
   document.getElementById('app').innerHTML = '';
   fn();
@@ -226,6 +227,7 @@ function renderNav() {
     ul.innerHTML = `
       <li class="nav-item"><a class="nav-link" href="#" onclick="nav('chat'); return false;">💬 AI Trainer</a></li>
       <li class="nav-item"><a class="nav-link" href="#" onclick="nav('nutrition'); return false;">🍽️ Nutrition</a></li>
+      <li class="nav-item"><a class="nav-link" href="#" onclick="nav('profile'); return false;">📊 Profile</a></li>
       <li class="nav-item dropdown">
         <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">👤 ${escHtml(user.username)}</a>
         <ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="#" onclick="logout(); return false;">Logout</a></li></ul>
@@ -535,6 +537,394 @@ function renderNutrition() {
     btn.disabled = false; btn.textContent = 'Calculate Macros';
   };
 }
+
+// ─── Profile Page ──────────────────────────────────
+let metricsChart = null;
+
+function renderProfile() {
+  if (!isLoggedIn()) { nav('login'); return; }
+  document.getElementById('app').innerHTML = `
+    <div class="container py-4" style="max-width: 900px;">
+      <h3 class="text-center mb-4" style="color:var(--accent)">📊 Your Profile & Progress</h3>
+      
+      <!-- Profile Info Card -->
+      <div class="card-tren mb-4">
+        <h5 style="color:var(--accent)">👤 Profile Information</h5>
+        <div id="profileInfoLoading" class="text-center py-3">
+          <div class="spinner-border text-danger" role="status"></div>
+        </div>
+        <div id="profileInfoForm" style="display:none;">
+          <form id="profileForm" class="mt-3">
+            <div class="row">
+              <div class="col-md-6 mb-3">
+                <label class="form-label">Username</label>
+                <input type="text" class="form-control form-control-tren" id="profUsername" readonly>
+              </div>
+              <div class="col-md-6 mb-3">
+                <label class="form-label">Email</label>
+                <input type="email" class="form-control form-control-tren" id="profEmail" readonly>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-md-3 mb-3">
+                <label class="form-label">Height (cm)</label>
+                <input type="number" class="form-control form-control-tren" id="profHeight" placeholder="180" min="100" max="250" step="0.1">
+              </div>
+              <div class="col-md-3 mb-3">
+                <label class="form-label">Weight (kg)</label>
+                <input type="number" class="form-control form-control-tren" id="profWeight" placeholder="80" min="30" max="300" step="0.1">
+              </div>
+              <div class="col-md-3 mb-3">
+                <label class="form-label">Age</label>
+                <input type="number" class="form-control form-control-tren" id="profAge" placeholder="25" min="14" max="100">
+              </div>
+              <div class="col-md-3 mb-3">
+                <label class="form-label">Gender</label>
+                <select class="form-select form-select-tren" id="profGender">
+                  <option value="">Select</option>
+                  <option value="male">Male</option>
+                  <option value="female">Female</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-tren" id="profSaveBtn">Save Profile</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Metrics Entry Card -->
+      <div class="card-tren mb-4">
+        <h5 style="color:var(--accent)">📏 Log Body Metrics</h5>
+        <form id="metricsForm" class="mt-3">
+          <div class="row">
+            <div class="col-md-4 mb-3">
+              <label class="form-label">Weight (kg) *</label>
+              <input type="number" class="form-control form-control-tren" id="metWeight" placeholder="80" min="30" max="300" step="0.1" required>
+            </div>
+            <div class="col-md-4 mb-3">
+              <label class="form-label">Body Fat %</label>
+              <input type="number" class="form-control form-control-tren" id="metBodyFat" placeholder="15" min="3" max="60" step="0.1">
+            </div>
+            <div class="col-md-4 mb-3">
+              <label class="form-label">Height (cm)</label>
+              <input type="number" class="form-control form-control-tren" id="metHeight" placeholder="180" min="100" max="250" step="0.1">
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-md-4 mb-3">
+              <label class="form-label">Chest (cm)</label>
+              <input type="number" class="form-control form-control-tren" id="metChest" placeholder="100" min="50" max="200" step="0.1">
+            </div>
+            <div class="col-md-4 mb-3">
+              <label class="form-label">Waist (cm)</label>
+              <input type="number" class="form-control form-control-tren" id="metWaist" placeholder="80" min="50" max="200" step="0.1">
+            </div>
+            <div class="col-md-4 mb-3">
+              <label class="form-label">Hips (cm)</label>
+              <input type="number" class="form-control form-control-tren" id="metHips" placeholder="95" min="50" max="200" step="0.1">
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-md-4 mb-3">
+              <label class="form-label">Biceps (cm)</label>
+              <input type="number" class="form-control form-control-tren" id="metBiceps" placeholder="35" min="15" max="60" step="0.1">
+            </div>
+            <div class="col-md-4 mb-3">
+              <label class="form-label">Thighs (cm)</label>
+              <input type="number" class="form-control form-control-tren" id="metThighs" placeholder="55" min="30" max="100" step="0.1">
+            </div>
+            <div class="col-md-4 mb-3">
+              <label class="form-label">Notes</label>
+              <input type="text" class="form-control form-control-tren" id="metNotes" placeholder="Feeling strong...">
+            </div>
+          </div>
+          <button type="submit" class="btn btn-tren" id="metSaveBtn">Log Metrics</button>
+        </form>
+      </div>
+
+      <!-- Chart Card -->
+      <div class="card-tren mb-4">
+        <h5 style="color:var(--accent)">📈 Progress Over Time</h5>
+        <div class="mb-3">
+          <select class="form-select form-select-tren" id="chartMetricSelect" style="max-width: 200px;">
+            <option value="weight_kg">Weight (kg)</option>
+            <option value="body_fat_percent">Body Fat %</option>
+            <option value="chest_cm">Chest (cm)</option>
+            <option value="waist_cm">Waist (cm)</option>
+            <option value="hips_cm">Hips (cm)</option>
+            <option value="biceps_cm">Biceps (cm)</option>
+            <option value="thighs_cm">Thighs (cm)</option>
+          </select>
+        </div>
+        <div style="position: relative; height: 300px;">
+          <canvas id="metricsChart"></canvas>
+        </div>
+        <div id="chartNoData" class="text-center py-4" style="display:none; color: var(--text-secondary);">
+          No metrics logged yet. Log your first measurement above!
+        </div>
+      </div>
+
+      <!-- Metrics History -->
+      <div class="card-tren">
+        <h5 style="color:var(--accent)">📋 Metrics History</h5>
+        <div id="metricsHistoryLoading" class="text-center py-3">
+          <div class="spinner-border text-danger" role="status"></div>
+        </div>
+        <div id="metricsHistoryList" style="display:none;"></div>
+      </div>
+    </div>`;
+
+  loadProfileInfo();
+  loadMetricsHistory();
+  setupProfileForm();
+  setupMetricsForm();
+}
+
+async function loadProfileInfo() {
+  try {
+    const res = await fetch('/api/profile', {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if (!res.ok) throw new Error('Failed to load profile');
+    const data = await res.json();
+    const u = data.user;
+    
+    document.getElementById('profUsername').value = u.username || '';
+    document.getElementById('profEmail').value = u.email || '';
+    document.getElementById('profHeight').value = u.height_cm || '';
+    document.getElementById('profWeight').value = u.weight_kg || '';
+    document.getElementById('profAge').value = u.age || '';
+    document.getElementById('profGender').value = u.gender || '';
+    
+    document.getElementById('profileInfoLoading').style.display = 'none';
+    document.getElementById('profileInfoForm').style.display = 'block';
+  } catch(err) {
+    document.getElementById('profileInfoLoading').innerHTML = '<div class="alert alert-danger">Failed to load profile</div>';
+  }
+}
+
+function setupProfileForm() {
+  document.getElementById('profileForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('profSaveBtn');
+    btn.disabled = true; btn.textContent = 'Saving...';
+    
+    try {
+      const res = await fetch('/api/profile', {
+        method: 'PUT',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token 
+        },
+        body: JSON.stringify({
+          height_cm: parseFloat(document.getElementById('profHeight').value) || null,
+          weight_kg: parseFloat(document.getElementById('profWeight').value) || null,
+          age: parseInt(document.getElementById('profAge').value) || null,
+          gender: document.getElementById('profGender').value || null
+        })
+      });
+      
+      if (!res.ok) throw new Error('Failed to save');
+      
+      btn.textContent = '✓ Saved!';
+      setTimeout(() => { btn.textContent = 'Save Profile'; }, 1500);
+    } catch(err) {
+      btn.textContent = '❌ Error';
+      setTimeout(() => { btn.textContent = 'Save Profile'; btn.disabled = false; }, 1500);
+    }
+  };
+}
+
+function setupMetricsForm() {
+  document.getElementById('metricsForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('metSaveBtn');
+    btn.disabled = true; btn.textContent = 'Logging...';
+    
+    try {
+      const res = await fetch('/api/profile/metrics', {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token 
+        },
+        body: JSON.stringify({
+          weight_kg: parseFloat(document.getElementById('metWeight').value),
+          height_cm: parseFloat(document.getElementById('metHeight').value) || null,
+          body_fat_percent: parseFloat(document.getElementById('metBodyFat').value) || null,
+          chest_cm: parseFloat(document.getElementById('metChest').value) || null,
+          waist_cm: parseFloat(document.getElementById('metWaist').value) || null,
+          hips_cm: parseFloat(document.getElementById('metHips').value) || null,
+          biceps_cm: parseFloat(document.getElementById('metBiceps').value) || null,
+          thighs_cm: parseFloat(document.getElementById('metThighs').value) || null,
+          notes: document.getElementById('metNotes').value || null
+        })
+      });
+      
+      if (!res.ok) throw new Error('Failed to save');
+      
+      btn.textContent = '✓ Logged!';
+      // Reset form
+      document.getElementById('metricsForm').reset();
+      
+      // Reload metrics
+      setTimeout(async () => {
+        btn.textContent = 'Log Metrics';
+        btn.disabled = false;
+        await loadMetricsHistory();
+      }, 1000);
+    } catch(err) {
+      btn.textContent = '❌ Error';
+      setTimeout(() => { btn.textContent = 'Log Metrics'; btn.disabled = false; }, 1500);
+    }
+  };
+}
+
+async function loadMetricsHistory() {
+  try {
+    const res = await fetch('/api/profile/metrics', {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if (!res.ok) throw new Error('Failed to load metrics');
+    const data = await res.json();
+    
+    document.getElementById('metricsHistoryLoading').style.display = 'none';
+    
+    if (data.metrics.length === 0) {
+      document.getElementById('metricsHistoryList').innerHTML = '<p class="text-center py-3" style="color:var(--text-secondary)">No metrics logged yet.</p>';
+      document.getElementById('metricsHistoryList').style.display = 'block';
+      document.getElementById('chartNoData').style.display = 'block';
+      return;
+    }
+    
+    document.getElementById('metricsHistoryList').style.display = 'block';
+    document.getElementById('chartNoData').style.display = 'none';
+    
+    // Render history list
+    const html = data.metrics.map(m => {
+      const date = new Date(m.recorded_at).toLocaleDateString('en-US', { 
+        year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' 
+      });
+      let details = [];
+      if (m.weight_kg) details.push(`Weight: ${m.weight_kg}kg`);
+      if (m.body_fat_percent) details.push(`BF: ${m.body_fat_percent}%`);
+      if (m.chest_cm) details.push(`Chest: ${m.chest_cm}cm`);
+      if (m.waist_cm) details.push(`Waist: ${m.waist_cm}cm`);
+      if (m.biceps_cm) details.push(`Biceps: ${m.biceps_cm}cm`);
+      
+      return `
+        <div class="d-flex justify-content-between align-items-center py-2" style="border-bottom: 1px solid var(--border);">
+          <div>
+            <div style="font-size: 0.85rem; color: var(--text-secondary);">${date}</div>
+            <div style="font-size: 0.9rem;">${details.join(' | ')}</div>
+            ${m.notes ? `<div style="font-size: 0.8rem; color: var(--text-secondary); font-style: italic;">📝 ${escHtml(m.notes)}</div>` : ''}
+          </div>
+          <button class="btn btn-sm btn-outline-danger" onclick="deleteMetric(${m.id})" title="Delete">✕</button>
+        </div>`;
+    }).join('');
+    
+    document.getElementById('metricsHistoryList').innerHTML = html;
+    
+    // Render chart
+    renderMetricsChart(data.metrics);
+    
+  } catch(err) {
+    document.getElementById('metricsHistoryLoading').innerHTML = '<div class="alert alert-danger">Failed to load metrics history</div>';
+  }
+}
+
+function renderMetricsChart(metrics) {
+  const metricKey = document.getElementById('chartMetricSelect')?.value || 'weight_kg';
+  
+  // Filter out entries without the selected metric
+  const validData = metrics.filter(m => m[metricKey] !== null && m[metricKey] !== undefined)
+    .reverse(); // Chronological order
+  
+  if (validData.length === 0) {
+    document.getElementById('chartNoData').style.display = 'block';
+    if (metricsChart) {
+      metricsChart.destroy();
+      metricsChart = null;
+    }
+    return;
+  }
+  
+  document.getElementById('chartNoData').style.display = 'none';
+  
+  const labels = validData.map(m => {
+    const date = new Date(m.recorded_at);
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  });
+  const values = validData.map(m => m[metricKey]);
+  
+  const ctx = document.getElementById('metricsChart');
+  
+  if (metricsChart) {
+    metricsChart.destroy();
+  }
+  
+  metricsChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: metricKey.replace('_', ' ').toUpperCase(),
+        data: values,
+        borderColor: '#e94560',
+        backgroundColor: 'rgba(233, 69, 96, 0.1)',
+        borderWidth: 2,
+        fill: true,
+        tension: 0.3,
+        pointBackgroundColor: '#e94560',
+        pointBorderColor: '#e94560',
+        pointRadius: 4,
+        pointHoverRadius: 6
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          labels: { color: '#eaeaea' }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#a0a0b0' },
+          grid: { color: 'rgba(42, 42, 74, 0.5)' }
+        },
+        y: {
+          ticks: { color: '#a0a0b0' },
+          grid: { color: 'rgba(42, 42, 74, 0.5)' }
+        }
+      }
+    }
+  });
+}
+
+async function deleteMetric(id) {
+  if (!confirm('Delete this metrics entry?')) return;
+  
+  try {
+    const res = await fetch(`/api/profile/metrics/${id}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if (!res.ok) throw new Error('Failed to delete');
+    await loadMetricsHistory();
+  } catch(err) {
+    alert('Failed to delete metrics entry');
+  }
+}
+
+// Chart metric selector
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'chartMetricSelect') {
+    loadMetricsHistory();
+  }
+});
 
 // ─── Chat helpers ──────────────────────────────────
 function addChatMessage(sender, text) {

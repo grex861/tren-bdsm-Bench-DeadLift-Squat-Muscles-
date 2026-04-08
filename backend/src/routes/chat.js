@@ -1,94 +1,156 @@
 const express = require('express');
+let OpenAI;
+try {
+  const openaiModule = require('openai');
+  OpenAI = openaiModule.OpenAI;
+} catch (err) {
+  console.log('⚠️  OpenAI SDK not available');
+}
 
 const router = express.Router();
 
-/**
- * AI Fitness Trainer Chatbot
- * Rule-based responses for fitness questions
- * Future: integrate with LLM API
- */
-const TRAINER_RESPONSES = {
-  protein: {
-    keywords: ['protein', 'белок', 'белки'],
-    response:
-      '💪 **Protein** is the foundation of muscle growth. Aim for 1.6-2.2g per kg of bodyweight daily. Great sources: chicken breast, eggs, fish, Greek yogurt, and whey protein. Timing matters less than total daily intake — spread it across 4-5 meals for optimal absorption.',
-  },
-  workout: {
-    keywords: ['workout', 'тренировка', 'тренировки', 'train', 'work out'],
-    response:
-      '🏋️ For a solid workout program, focus on compound movements: **Bench Press**, **Deadlift**, **Squat**, **Overhead Press**, and **Rows**. Train each muscle group 2x per week. Start with 3-4 sets of 6-12 reps per exercise. Progressive overload is your best friend — add weight or reps each week!',
-  },
-  diet: {
-    keywords: ['diet', 'диет', 'nutrition', 'питание', 'eat', 'food', 'еда'],
-    response:
-      '🍽️ A proper diet is 70% of your results. Focus on whole foods, hit your daily protein target, and stay in a caloric surplus for muscle gain or deficit for fat loss. Meal prep on Sundays to stay consistent. Don\'t fear carbs — they fuel your workouts!',
-  },
-  recovery: {
-    keywords: ['recover', 'восстанов', 'rest', 'отдых', 'sleep', 'сон'],
-    response:
-      '😴 Recovery is where the magic happens. Aim for 7-9 hours of sleep, stay hydrated (3+ liters of water daily), and take rest days seriously. Your muscles grow when you rest, not when you train. Consider foam rolling and stretching on rest days.',
-  },
-  supplement: {
-    keywords: ['supplement', 'добавк', 'creatine', 'креатин', 'vitamin'],
-    response:
-      '💊 Core supplements worth your money: **Creatine Monohydrate** (5g daily), **Whey Protein** (if you struggle to hit protein goals), **Vitamin D3** (especially in winter), and **Omega-3**. Everything else is secondary. Focus on real food first!',
-  },
-  motivation: {
-    keywords: ['motivat', 'мотивац', 'lazy', 'лень', 'tired', 'устал', 'give up', 'сдам'],
-    response:
-      '🔥 Listen up! Every champion started exactly where you are. The iron doesn\'t care about your excuses. Show up, put in the work, and trust the process. Track your progress — seeing those numbers go up IS the best motivation. You\'ve got this! 💪',
-  },
-  bench: {
-    keywords: ['bench', 'жим', 'chest', 'грудь', 'грудн'],
-    response:
-      '🏋️ **Bench Press** is the king of upper body exercises. Keep your feet planted, retract your shoulder blades, and drive through your heels. Aim for a slight arch. Grip slightly wider than shoulder width. Work on your weak points: close grip for triceps, incline for upper chest.',
-  },
-  deadlift: {
-    keywords: ['deadlift', 'станов', 'тяги'],
-    response:
-      '💀 **Deadlift** works your entire posterior chain. Start with feet hip-width, grip just outside your knees. Keep the bar close to your body, chest up, and drive through the floor. Brace your core like you\'re about to take a punch. Hip hinge is a fundamental movement pattern — master it!',
-  },
-  squat: {
-    keywords: ['squat', 'присед', 'leg', 'ног'],
-    response:
-      '🦵 **Squats** are non-negotiable for leg development. Feet shoulder-width apart, toes slightly pointed out. Go to parallel or below if your mobility allows. Keep your chest up and knees tracking over your toes. Don\'t skip leg day — squats also boost overall testosterone!',
-  },
+// Initialize OpenAI client
+// Supports any OpenAI-compatible API: OpenAI, DashScope, local models, etc.
+let openaiClient = null;
+if (OpenAI) {
+  try {
+    const apiKey = process.env.LLM_API_KEY || process.env.OPENAI_API_KEY;
+    const baseURL = process.env.LLM_API_BASE_URL || process.env.OPENAI_API_BASE_URL;
+    
+    if (apiKey) {
+      openaiClient = new OpenAI({
+        apiKey: apiKey,
+        baseURL: baseURL || undefined,
+      });
+      console.log('✅ LLM client initialized');
+    } else {
+      console.log('⚠️  No LLM API key found. Using fallback responses.');
+    }
+  } catch (err) {
+    console.log('⚠️  Failed to initialize LLM client:', err.message);
+  }
+} else {
+  console.log('⚠️  OpenAI SDK not loaded. Using fallback responses.');
+}
+
+const LLM_MODEL = process.env.LLM_API_MODEL || 'gpt-3.5-turbo';
+
+// System prompt for the AI fitness trainer
+const SYSTEM_PROMPT = `You are TREN, an expert AI fitness trainer and coach. Your role is to help users with:
+
+🏋️ **Workout Programs** - Training splits, exercise form, progressive overload
+🍽️ **Nutrition** - Macro calculations, meal timing, diet advice for cutting/bulking
+💪 **Supplements** - Evidence-based recommendations (creatine, protein, vitamins)
+😴 **Recovery** - Sleep optimization, rest days, injury prevention
+🔥 **Motivation** - Encouragement, goal setting, tracking progress
+
+**Guidelines:**
+- Be encouraging but realistic - don't overpromise results
+- Give specific, actionable advice with numbers (reps, sets, grams, calories)
+- Mention the big three compound lifts: Bench Press, Deadlift, Squat
+- Emphasize proper form and safety
+- Recommend evidence-based approaches over bro-science
+- Keep responses concise but thorough (2-4 paragraphs)
+- Use emojis sparingly but effectively
+- If asked about medical conditions, recommend consulting a doctor
+- Respond in the same language the user writes in (English, Russian, etc.)
+
+**Key Principles:**
+- Progressive overload is the foundation of muscle growth
+- Nutrition is 70% of results
+- Recovery is when muscles grow, not training
+- Consistency beats perfection
+- Track everything to stay motivated`;
+
+// Conversation history storage (in-memory, per-session)
+const conversationHistory = new Map();
+
+// Fallback responses if LLM is unavailable
+const FALLBACK_RESPONSES = {
+  protein: '💪 **Protein** is the foundation of muscle growth. Aim for 1.6-2.2g per kg of bodyweight daily. Great sources: chicken breast, eggs, fish, Greek yogurt, and whey protein. Timing matters less than total daily intake — spread it across 4-5 meals for optimal absorption.',
+  workout: '🏋️ For a solid workout program, focus on compound movements: **Bench Press**, **Deadlift**, **Squat**, **Overhead Press**, and **Rows**. Train each muscle group 2x per week. Start with 3-4 sets of 6-12 reps per exercise. Progressive overload is your best friend — add weight or reps each week!',
+  diet: '🍽️ A proper diet is 70% of your results. Focus on whole foods, hit your daily protein target, and stay in a caloric surplus for muscle gain or deficit for fat loss. Meal prep on Sundays to stay consistent. Don\'t fear carbs — they fuel your workouts!',
+  default: '🤔 That\'s a great question! Focus on the basics: eat clean, train hard, recover well. The big three — Bench, Deadlift, Squat — will take you far. Ask me about workout programs, nutrition, protein intake, recovery, or supplements!',
 };
 
-const DEFAULT_RESPONSES = [
-  '🤔 That\'s a great question! While I think about it, focus on the basics: eat clean, train hard, recover well. The big three — Bench, Deadlift, Squat — will take you far. Ask me about any of these!',
-  '💪 I\'m here to help you reach your fitness goals. Try asking about: workout programs, nutrition, protein intake, recovery, supplements, or specific exercises like bench press, deadlift, and squats!',
-  '🏋️ As your fitness coach, I recommend mastering the fundamentals first. Want to know about training splits? Nutrition plans? Recovery strategies? Just ask!',
-];
-
-function getTrainerResponse(message) {
+function getFallbackResponse(message) {
   const lowerMsg = message.toLowerCase();
-
-  for (const category of Object.values(TRAINER_RESPONSES)) {
-    for (const keyword of category.keywords) {
-      if (lowerMsg.includes(keyword)) {
-        return category.response;
-      }
-    }
-  }
-
-  return DEFAULT_RESPONSES[Math.floor(Math.random() * DEFAULT_RESPONSES.length)];
+  if (lowerMsg.includes('protein') || lowerMsg.includes('белок')) return FALLBACK_RESPONSES.protein;
+  if (lowerMsg.includes('workout') || lowerMsg.includes('train') || lowerMsg.includes('тренировка')) return FALLBACK_RESPONSES.workout;
+  if (lowerMsg.includes('diet') || lowerMsg.includes('nutrition') || lowerMsg.includes('eat')) return FALLBACK_RESPONSES.diet;
+  return FALLBACK_RESPONSES.default;
 }
 
 // POST /api/chat
-router.post('/', (req, res) => {
+router.post('/', async (req, res) => {
   const { message, user_context } = req.body;
 
   if (!message) {
     return res.status(400).json({ error: 'Message is required' });
   }
 
-  const response = getTrainerResponse(message);
+  // If no LLM client is available, use fallback
+  if (!openaiClient) {
+    return res.json({
+      response: getFallbackResponse(message),
+      timestamp: new Date().toISOString(),
+      ai: false,
+    });
+  }
 
-  res.json({
-    response,
-    timestamp: new Date().toISOString(),
-  });
+  try {
+    // Get or create conversation history
+    const sessionId = req.headers['x-session-id'] || 'default';
+    if (!conversationHistory.has(sessionId)) {
+      conversationHistory.set(sessionId, []);
+    }
+    const history = conversationHistory.get(sessionId);
+
+    // Add user message to history
+    history.push({ role: 'user', content: message });
+
+    // Keep only last 10 messages to prevent context overflow
+    const recentHistory = history.slice(-10);
+
+    // Call LLM API
+    const completion = await openaiClient.chat.completions.create({
+      model: LLM_MODEL,
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        ...recentHistory,
+      ],
+      temperature: 0.7,
+      max_tokens: 500,
+    });
+
+    const assistantMessage = completion.choices[0].message.content;
+
+    // Add assistant response to history
+    history.push({ role: 'assistant', content: assistantMessage });
+
+    res.json({
+      response: assistantMessage,
+      timestamp: new Date().toISOString(),
+      ai: true,
+    });
+  } catch (err) {
+    console.error('LLM API error:', err.message);
+    
+    // Fallback to keyword-based responses if LLM fails
+    res.json({
+      response: getFallbackResponse(message),
+      timestamp: new Date().toISOString(),
+      ai: false,
+      error: 'LLM unavailable, using fallback',
+    });
+  }
+});
+
+// Clear conversation history endpoint
+router.post('/reset', (req, res) => {
+  const sessionId = req.headers['x-session-id'] || 'default';
+  conversationHistory.delete(sessionId);
+  res.json({ message: 'Conversation reset' });
 });
 
 module.exports = router;
