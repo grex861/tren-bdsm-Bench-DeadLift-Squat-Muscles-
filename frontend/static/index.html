@@ -596,6 +596,7 @@ function renderProfile() {
       <!-- Metrics Entry Card -->
       <div class="card-tren mb-4">
         <h5 style="color:var(--accent)">📏 Log Body Metrics</h5>
+        <p style="color:var(--text-secondary); font-size:0.9rem;">Height and weight auto-filled from profile. Change other measurements.</p>
         <form id="metricsForm" class="mt-3">
           <div class="row">
             <div class="col-md-4 mb-3">
@@ -679,6 +680,23 @@ function renderProfile() {
   loadMetricsHistory();
   setupProfileForm();
   setupMetricsForm();
+  setupMetricsSync();
+}
+
+// Sync profile height/weight with metrics form
+function setupMetricsSync() {
+  // When profile height/weight changes, update metrics form
+  const profH = document.getElementById('profHeight');
+  const profW = document.getElementById('profWeight');
+  const metH = document.getElementById('metHeight');
+  const metW = document.getElementById('metWeight');
+  
+  profH.addEventListener('input', () => { if (profH.value) metH.value = profH.value; });
+  profW.addEventListener('input', () => { if (profW.value) metW.value = profW.value; });
+  
+  // When metrics height changes, update profile
+  metH.addEventListener('input', () => { if (metH.value) profH.value = metH.value; });
+  metW.addEventListener('input', () => { if (metW.value) profW.value = metW.value; });
 }
 
 async function loadProfileInfo() {
@@ -696,6 +714,10 @@ async function loadProfileInfo() {
     document.getElementById('profWeight').value = u.weight_kg || '';
     document.getElementById('profAge').value = u.age || '';
     document.getElementById('profGender').value = u.gender || '';
+    
+    // Auto-fill metrics form from profile
+    if (u.height_cm) document.getElementById('metHeight').value = u.height_cm;
+    if (u.weight_kg) document.getElementById('metWeight').value = u.weight_kg;
     
     document.getElementById('profileInfoLoading').style.display = 'none';
     document.getElementById('profileInfoForm').style.display = 'block';

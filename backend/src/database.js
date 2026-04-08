@@ -48,32 +48,25 @@ function initializeDatabase() {
       )
     `;
 
-    db.exec(createUsersTable, (err) => {
-      if (err) {
-        db.close();
-        return reject(err);
-      }
-      
-      // Try to add new columns if they don't exist
-      // We need to handle errors gracefully since columns might already exist
-      const addColumns = () => {
-        db.run(`ALTER TABLE users ADD COLUMN age INTEGER`, (err) => {
-          // Ignore "duplicate column" errors
-          db.run(`ALTER TABLE users ADD COLUMN gender TEXT`, (err) => {
-            // Continue regardless of errors
-            db.exec(createUserMetricsTable, (err) => {
-              if (err) {
-                db.close();
-                return reject(err);
-              }
-              console.log('Database initialized successfully');
-              db.close(() => resolve());
-            });
+    db.serialize(() => {
+      db.exec(createUsersTable, (err) => {
+        if (err && !err.message.includes('already exists')) {
+          db.close();
+          return reject(err);
+        }
+        // Add columns if missing (ignore duplicate column errors)
+        db.run(`ALTER TABLE users ADD COLUMN age INTEGER`, () => {});
+        db.run(`ALTER TABLE users ADD COLUMN gender TEXT`, () => {
+          db.exec(createUserMetricsTable, (err) => {
+            if (err && !err.message.includes('already exists')) {
+              db.close();
+              return reject(err);
+            }
+            console.log('Database initialized successfully');
+            db.close(() => resolve());
           });
         });
-      };
-      
-      addColumns();
+      });
     });
   });
 }

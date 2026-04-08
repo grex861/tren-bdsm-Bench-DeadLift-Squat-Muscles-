@@ -10,12 +10,30 @@ try {
 const router = express.Router();
 
 // Initialize OpenAI client
-// Supports any OpenAI-compatible API: OpenAI, DashScope, local models, etc.
+// Supports any OpenAI-compatible API: OpenAI, DashScope, Qwen portal, local models, etc.
 let openaiClient = null;
 if (OpenAI) {
   try {
-    const apiKey = process.env.LLM_API_KEY || process.env.OPENAI_API_KEY;
+    let apiKey = process.env.LLM_API_KEY || process.env.OPENAI_API_KEY;
     const baseURL = process.env.LLM_API_BASE_URL || process.env.OPENAI_API_BASE_URL;
+
+    // Fallback: read OAuth token from ~/.qwen/oauth_creds.json (same as se-toolkit-lab-8)
+    if (!apiKey && baseURL && baseURL.includes('portal.qwen.ai')) {
+      try {
+        const fs = require('fs');
+        const path = require('path');
+        const credsPath = path.join(process.env.HOME || '/root', '.qwen', 'oauth_creds.json');
+        if (fs.existsSync(credsPath)) {
+          const creds = JSON.parse(fs.readFileSync(credsPath, 'utf8'));
+          if (creds.access_token) {
+            apiKey = creds.access_token;
+            console.log('✅ Loaded Qwen OAuth token from ~/.qwen/oauth_creds.json');
+          }
+        }
+      } catch (e) {
+        // Ignore — will use fallback if no key
+      }
+    }
     
     if (apiKey) {
       openaiClient = new OpenAI({
