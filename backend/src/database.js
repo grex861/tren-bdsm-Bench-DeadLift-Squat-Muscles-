@@ -3,10 +3,33 @@ const path = require('path');
 
 const DB_PATH = path.join(__dirname, '..', 'data', 'tren.db');
 
+// Single persistent database connection — do NOT close after each query
+let db = null;
+
 function getDbConnection() {
-  return new sqlite3.Database(DB_PATH, (err) => {
-    if (err) {
-      console.error('Database connection error:', err.message);
+  if (!db) {
+    db = new sqlite3.Database(DB_PATH, (err) => {
+      if (err) {
+        console.error('Database connection error:', err.message);
+      }
+    });
+    // Enable WAL mode for better concurrent read/write performance
+    db.run('PRAGMA journal_mode = WAL');
+    db.run('PRAGMA foreign_keys = ON');
+  }
+  return db;
+}
+
+function closeDatabase() {
+  return new Promise((resolve) => {
+    if (db) {
+      db.close((err) => {
+        if (err) console.error('Error closing DB:', err.message);
+        db = null;
+        resolve();
+      });
+    } else {
+      resolve();
     }
   });
 }
@@ -51,7 +74,6 @@ function initializeDatabase() {
     db.serialize(() => {
       db.exec(createUsersTable, (err) => {
         if (err && !err.message.includes('already exists')) {
-          db.close();
           return reject(err);
         }
         // Add columns if missing (ignore duplicate column errors)
@@ -59,11 +81,10 @@ function initializeDatabase() {
         db.run(`ALTER TABLE users ADD COLUMN gender TEXT`, () => {
           db.exec(createUserMetricsTable, (err) => {
             if (err && !err.message.includes('already exists')) {
-              db.close();
               return reject(err);
             }
             console.log('Database initialized successfully');
-            db.close(() => resolve());
+            resolve();
           });
         });
       });

@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#1a1a2e" />
-  <meta name="description" content="TREN - AI Fitness Trainer" />
-  <title>TREN — AI Fitness Trainer</title>
+  <meta name="description" content="TREN - Fitness Trainer" />
+  <title>TREN — Fitness Trainer</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
@@ -58,6 +58,13 @@
     }
     .btn-tren:hover { background-color: var(--accent-hover); color: white; transform: translateY(-1px); }
     .btn-tren:disabled { opacity: 0.6; transform: none; }
+    .btn-tren.glow {
+      animation: btnGlow 1.5s ease-in-out infinite;
+    }
+    @keyframes btnGlow {
+      0%, 100% { box-shadow: 0 0 5px rgba(233, 69, 96, 0.5); }
+      50% { box-shadow: 0 0 20px rgba(233, 69, 96, 0.8), 0 0 30px rgba(233, 69, 96, 0.4); }
+    }
 
     .btn-outline-tren {
       background-color: transparent;
@@ -183,11 +190,38 @@
 // ─── State ────────────────────────────────────────
 let user = null;
 let token = null;
+
+// Check if token is expired
+function isTokenExpired(t) {
+  try {
+    const parts = t.split('.');
+    if (parts.length !== 3) return true;
+    const payload = JSON.parse(atob(parts[1]));
+    const now = Math.floor(Date.now() / 1000);
+    return payload.exp && payload.exp < now;
+  } catch(e) {
+    return true;
+  }
+}
+
 try {
   const u = localStorage.getItem('tren_user');
   const t = localStorage.getItem('tren_token');
-  if (u && t) { user = JSON.parse(u); token = t; }
-} catch(e) {}
+  if (u && t) {
+    // Check if token is expired before using it
+    if (isTokenExpired(t)) {
+      console.warn('Token expired, clearing session');
+      localStorage.removeItem('tren_user');
+      localStorage.removeItem('tren_token');
+    } else {
+      user = JSON.parse(u);
+      token = t;
+    }
+  }
+} catch(e) {
+  localStorage.removeItem('tren_user');
+  localStorage.removeItem('tren_token');
+}
 
 // ─── Auth helpers ──────────────────────────────────
 function login(u, t) {
@@ -204,6 +238,15 @@ function logout() {
   nav('home');
 }
 function isLoggedIn() { return !!token; }
+
+// Handle auth error - logout if token is invalid/expired
+function handleAuthError() {
+  if (isLoggedIn()) {
+    console.warn('Session expired or invalid. Logging out...');
+    logout();
+    nav('login');
+  }
+}
 
 // ─── Router ────────────────────────────────────────
 function nav(page) {
@@ -225,7 +268,7 @@ function renderNav() {
   const ul = document.getElementById('navLinks');
   if (isLoggedIn()) {
     ul.innerHTML = `
-      <li class="nav-item"><a class="nav-link" href="#" onclick="nav('chat'); return false;">💬 AI Trainer</a></li>
+      <li class="nav-item"><a class="nav-link" href="#" onclick="nav('chat'); return false;">💬 Coach</a></li>
       <li class="nav-item"><a class="nav-link" href="#" onclick="nav('nutrition'); return false;">🍽️ Nutrition</a></li>
       <li class="nav-item"><a class="nav-link" href="#" onclick="nav('profile'); return false;">📊 Profile</a></li>
       <li class="nav-item dropdown">
@@ -245,7 +288,7 @@ function renderHome() {
   document.getElementById('app').innerHTML = `
     <div class="hero">
       <h1>TREN</h1>
-      <p>Your AI-powered fitness trainer. Get personalized nutrition plans, workout advice, and coaching.</p>
+      <p>Your fitness coach powered by sports science formulas. Personalized nutrition and training recommendations.</p>
       <div class="d-flex gap-3 justify-content-center flex-wrap">
         <button class="btn btn-tren btn-lg" onclick="nav('${isLoggedIn() ? 'chat' : 'register'}')">${isLoggedIn() ? 'Go to Chat' : 'Get Started Free'}</button>
         ${!isLoggedIn() ? '<button class="btn btn-outline-tren btn-lg" onclick="nav(\'login\')">Login</button>' : ''}
@@ -256,8 +299,8 @@ function renderHome() {
         <div class="col-md-4">
           <div class="card-tren h-100 text-center">
             <div style="font-size:2.5rem">💬</div>
-            <h4 class="mt-3">AI Fitness Coach</h4>
-            <p style="color:var(--text-secondary)">Chat with our AI trainer anytime. Get advice on exercises, form, programming.</p>
+            <h4 class="mt-3">Fitness Coach</h4>
+            <p style="color:var(--text-secondary)">Ask about training, nutrition, recovery. Get science-based advice.</p>
           </div>
         </div>
         <div class="col-md-4">
@@ -377,21 +420,27 @@ function renderChat() {
   if (!isLoggedIn()) { nav('login'); return; }
   document.getElementById('app').innerHTML = `
     <div class="chat-container">
-      <h3 class="text-center mb-3" style="color:var(--accent)">💬 AI Fitness Trainer</h3>
+      <h3 class="text-center mb-3" style="color:var(--accent)">💬 Fitness Coach</h3>
+      <div id="chatProfileWarning" style="display:none;" class="alert alert-warning text-center mb-3">
+        ⚠️ Your profile is incomplete. <a href="#" onclick="nav('profile');return false;"><strong>Fill in your profile</strong></a> for personalized advice, or I'll use default values.
+      </div>
       <div class="chat-messages" id="chatMessages"></div>
       <form id="chatForm" class="chat-input-area">
-        <input type="text" class="form-control form-control-tren" id="chatInput" placeholder="Ask your trainer anything..." autocomplete="off">
+        <input type="text" class="form-control form-control-tren" id="chatInput" placeholder="Ask about training, nutrition..." autocomplete="off">
         <button type="submit" class="btn btn-tren" id="chatSendBtn">Send</button>
       </form>
     </div>`;
 
-  const welcomeText = `Hey ${escHtml(user.username)}! 💪 I'm your AI fitness trainer. Ask me about:\\n\\n` +
-    `🏋️ *Workouts* — training programs, exercise form\\n` +
-    `🍽️ *Nutrition* — diet advice, protein intake\\n` +
+  // Check if profile is complete
+  checkProfileComplete();
+
+  const welcomeText = `Hey ${escHtml(user.username)}! 💪 I'm your fitness coach. Ask me about:\\n\\n` +
+    `🏋️ *Training* — programs, exercise form\\n` +
+    `🍽️ *Nutrition* — diet, protein, calories\\n` +
     `😴 *Recovery* — sleep, rest days\\n` +
     `💊 *Supplements* — creatine, vitamins\\n` +
-    `🔥 *Motivation* — when you need that push\\n\\n` +
-    `Try asking: "How much protein do I need?" or "Give me a workout plan"`;
+    `🔥 *Motivation* — when you need a push\\n\\n` +
+    `Try: "How much protein do I need?" or "Give me a beginner program"`;
 
   addChatMessage('bot', welcomeText);
 
@@ -406,10 +455,26 @@ function renderChat() {
     btn.disabled = true;
     addChatMessage('bot', '⏳ Thinking...');
     try {
-      const res = await fetch('/api/chat', {
+      // Fetch user profile to send as context
+      const profileRes = await fetch('/api/profile', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      let userContext = null;
+      if (profileRes.ok) {
+        const profileData = await profileRes.json();
+        const p = profileData.user;
+        userContext = {
+          weight_kg: p.weight_kg,
+          height_cm: p.height_cm,
+          age: p.age,
+          gender: p.gender,
+        };
+      }
+
+      const res = await fetch('/api/recommendations/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-        body: JSON.stringify({ message: msg })
+        body: JSON.stringify({ message: msg, user_context: userContext })
       });
       const data = await res.json();
       // remove thinking message
@@ -427,12 +492,55 @@ function renderChat() {
   };
 }
 
+async function checkProfileComplete() {
+  try {
+    const res = await fetch('/api/profile', {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const p = data.user;
+      if (!p.weight_kg || !p.height_cm || !p.age || !p.gender) {
+        document.getElementById('chatProfileWarning').style.display = 'block';
+      }
+    }
+  } catch(e) {}
+}
+
+async function loadNutritionDefaults() {
+  try {
+    const res = await fetch('/api/profile', {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const p = data.user;
+      
+      // Auto-fill if profile has data
+      if (p.weight_kg || p.height_cm || p.age || p.gender) {
+        if (p.weight_kg) document.getElementById('nutW').value = p.weight_kg;
+        if (p.height_cm) document.getElementById('nutH').value = p.height_cm;
+        if (p.age) document.getElementById('nutA').value = p.age;
+        if (p.gender) document.getElementById('nutG').value = p.gender;
+        
+        // Show info message
+        document.getElementById('nutProfileInfo').style.display = 'block';
+      }
+    }
+  } catch(e) {
+    // Silently fail - user can still fill manually
+  }
+}
+
 function renderNutrition() {
   if (!isLoggedIn()) { nav('login'); return; }
   document.getElementById('app').innerHTML = `
     <div class="nutrition-container">
       <h3 class="text-center mb-4" style="color:var(--accent)">🍽️ Nutrition Calculator</h3>
       <div class="card-tren">
+        <div id="nutProfileInfo" style="display:none;" class="alert alert-info text-center mb-3">
+          ✨ Fields auto-filled from your profile. Edit if needed!
+        </div>
         <form id="nutForm">
           <div class="row">
             <div class="col-md-6 mb-3">
@@ -481,6 +589,10 @@ function renderNutrition() {
       <div id="nutError"></div>
       <div id="nutResult"></div>
     </div>`;
+  
+  // Auto-fill from profile
+  loadNutritionDefaults();
+  
   document.getElementById('nutForm').onsubmit = async (e) => {
     e.preventDefault();
     const btn = document.getElementById('nutBtn');
@@ -704,40 +816,63 @@ async function loadProfileInfo() {
     const res = await fetch('/api/profile', {
       headers: { 'Authorization': 'Bearer ' + token }
     });
-    if (!res.ok) throw new Error('Failed to load profile');
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || 'Failed to load profile');
+    }
     const data = await res.json();
     const u = data.user;
-    
+
     document.getElementById('profUsername').value = u.username || '';
     document.getElementById('profEmail').value = u.email || '';
     document.getElementById('profHeight').value = u.height_cm || '';
     document.getElementById('profWeight').value = u.weight_kg || '';
     document.getElementById('profAge').value = u.age || '';
     document.getElementById('profGender').value = u.gender || '';
-    
+
     // Auto-fill metrics form from profile
     if (u.height_cm) document.getElementById('metHeight').value = u.height_cm;
     if (u.weight_kg) document.getElementById('metWeight').value = u.weight_kg;
-    
+
+    // Store original values for change detection
+    window._profileOriginal = {
+      height_cm: u.height_cm || '',
+      weight_kg: u.weight_kg || '',
+      age: u.age || '',
+      gender: u.gender || ''
+    };
+
     document.getElementById('profileInfoLoading').style.display = 'none';
     document.getElementById('profileInfoForm').style.display = 'block';
+    
+    // Initial button state check
+    checkProfileFormChanges();
   } catch(err) {
-    document.getElementById('profileInfoLoading').innerHTML = '<div class="alert alert-danger">Failed to load profile</div>';
+    document.getElementById('profileInfoLoading').innerHTML = `<div class="alert alert-danger">Failed to load profile: ${escHtml(err.message)}</div>`;
   }
 }
 
 function setupProfileForm() {
+  const btn = document.getElementById('profSaveBtn');
+  const fields = ['profHeight', 'profWeight', 'profAge', 'profGender'];
+  
+  // Add change listeners to all fields
+  fields.forEach(id => {
+    document.getElementById(id).addEventListener('input', checkProfileFormChanges);
+    document.getElementById(id).addEventListener('change', checkProfileFormChanges);
+  });
+  
   document.getElementById('profileForm').onsubmit = async (e) => {
     e.preventDefault();
-    const btn = document.getElementById('profSaveBtn');
     btn.disabled = true; btn.textContent = 'Saving...';
-    
+    btn.classList.remove('glow');
+
     try {
       const res = await fetch('/api/profile', {
         method: 'PUT',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + token 
+          'Authorization': 'Bearer ' + token
         },
         body: JSON.stringify({
           height_cm: parseFloat(document.getElementById('profHeight').value) || null,
@@ -746,30 +881,83 @@ function setupProfileForm() {
           gender: document.getElementById('profGender').value || null
         })
       });
-      
-      if (!res.ok) throw new Error('Failed to save');
-      
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to save');
+      }
+
       btn.textContent = '✓ Saved!';
-      setTimeout(() => { btn.textContent = 'Save Profile'; }, 1500);
+      // Update original values to new values
+      window._profileOriginal = {
+        height_cm: document.getElementById('profHeight').value || '',
+        weight_kg: document.getElementById('profWeight').value || '',
+        age: document.getElementById('profAge').value || '',
+        gender: document.getElementById('profGender').value || ''
+      };
+      
+      setTimeout(() => { 
+        btn.textContent = 'Save Profile'; 
+        btn.disabled = false;
+        checkProfileFormChanges(); // Re-check after save
+      }, 1500);
     } catch(err) {
-      btn.textContent = '❌ Error';
-      setTimeout(() => { btn.textContent = 'Save Profile'; btn.disabled = false; }, 1500);
+      btn.textContent = '❌ Error: ' + err.message;
+      setTimeout(() => { 
+        btn.textContent = 'Save Profile'; 
+        btn.disabled = false;
+        checkProfileFormChanges();
+      }, 2000);
     }
   };
 }
 
+function checkProfileFormChanges() {
+  const btn = document.getElementById('profSaveBtn');
+  if (!btn || !window._profileOriginal) return;
+  
+  const current = {
+    height_cm: document.getElementById('profHeight').value || '',
+    weight_kg: document.getElementById('profWeight').value || '',
+    age: document.getElementById('profAge').value || '',
+    gender: document.getElementById('profGender').value || ''
+  };
+  
+  const hasChanges = (
+    current.height_cm !== window._profileOriginal.height_cm ||
+    current.weight_kg !== window._profileOriginal.weight_kg ||
+    current.age !== window._profileOriginal.age ||
+    current.gender !== window._profileOriginal.gender
+  );
+  
+  if (hasChanges) {
+    btn.classList.add('glow');
+  } else {
+    btn.classList.remove('glow');
+  }
+}
+
 function setupMetricsForm() {
+  const btn = document.getElementById('metSaveBtn');
+  const metricsFields = ['metWeight', 'metHeight', 'metBodyFat', 'metChest', 'metWaist', 'metHips', 'metBiceps', 'metThighs', 'metNotes'];
+  
+  // Add change listeners to all metrics fields
+  metricsFields.forEach(id => {
+    document.getElementById(id).addEventListener('input', checkMetricsFormChanges);
+    document.getElementById(id).addEventListener('change', checkMetricsFormChanges);
+  });
+  
   document.getElementById('metricsForm').onsubmit = async (e) => {
     e.preventDefault();
-    const btn = document.getElementById('metSaveBtn');
     btn.disabled = true; btn.textContent = 'Logging...';
-    
+    btn.classList.remove('glow');
+
     try {
       const res = await fetch('/api/profile/metrics', {
         method: 'POST',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + token 
+          'Authorization': 'Bearer ' + token
         },
         body: JSON.stringify({
           weight_kg: parseFloat(document.getElementById('metWeight').value),
@@ -783,24 +971,54 @@ function setupMetricsForm() {
           notes: document.getElementById('metNotes').value || null
         })
       });
-      
-      if (!res.ok) throw new Error('Failed to save');
-      
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to save');
+      }
+
       btn.textContent = '✓ Logged!';
       // Reset form
       document.getElementById('metricsForm').reset();
-      
+
       // Reload metrics
       setTimeout(async () => {
         btn.textContent = 'Log Metrics';
         btn.disabled = false;
+        checkMetricsFormChanges(); // Re-check after reset
         await loadMetricsHistory();
       }, 1000);
     } catch(err) {
-      btn.textContent = '❌ Error';
-      setTimeout(() => { btn.textContent = 'Log Metrics'; btn.disabled = false; }, 1500);
+      btn.textContent = '❌ Error: ' + err.message;
+      setTimeout(() => { 
+        btn.textContent = 'Log Metrics'; 
+        btn.disabled = false;
+        checkMetricsFormChanges();
+      }, 2000);
     }
   };
+}
+
+function checkMetricsFormChanges() {
+  const btn = document.getElementById('metSaveBtn');
+  if (!btn) return;
+  
+  // Check if any field has a value
+  const fields = ['metWeight', 'metHeight', 'metBodyFat', 'metChest', 'metWaist', 'metHips', 'metBiceps', 'metThighs', 'metNotes'];
+  const hasValues = fields.some(id => {
+    const el = document.getElementById(id);
+    return el && el.value && el.value.trim() !== '';
+  });
+  
+  // Weight is required, so at minimum it should have a value
+  const weightField = document.getElementById('metWeight');
+  const hasWeight = weightField && weightField.value && weightField.value.trim() !== '';
+  
+  if (hasValues && hasWeight) {
+    btn.classList.add('glow');
+  } else {
+    btn.classList.remove('glow');
+  }
 }
 
 async function loadMetricsHistory() {
@@ -808,25 +1026,28 @@ async function loadMetricsHistory() {
     const res = await fetch('/api/profile/metrics', {
       headers: { 'Authorization': 'Bearer ' + token }
     });
-    if (!res.ok) throw new Error('Failed to load metrics');
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || 'Failed to load metrics');
+    }
     const data = await res.json();
-    
+
     document.getElementById('metricsHistoryLoading').style.display = 'none';
-    
+
     if (data.metrics.length === 0) {
       document.getElementById('metricsHistoryList').innerHTML = '<p class="text-center py-3" style="color:var(--text-secondary)">No metrics logged yet.</p>';
       document.getElementById('metricsHistoryList').style.display = 'block';
       document.getElementById('chartNoData').style.display = 'block';
       return;
     }
-    
+
     document.getElementById('metricsHistoryList').style.display = 'block';
     document.getElementById('chartNoData').style.display = 'none';
-    
+
     // Render history list
     const html = data.metrics.map(m => {
-      const date = new Date(m.recorded_at).toLocaleDateString('en-US', { 
-        year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' 
+      const date = new Date(m.recorded_at).toLocaleDateString('en-US', {
+        year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
       });
       let details = [];
       if (m.weight_kg) details.push(`Weight: ${m.weight_kg}kg`);
@@ -834,7 +1055,7 @@ async function loadMetricsHistory() {
       if (m.chest_cm) details.push(`Chest: ${m.chest_cm}cm`);
       if (m.waist_cm) details.push(`Waist: ${m.waist_cm}cm`);
       if (m.biceps_cm) details.push(`Biceps: ${m.biceps_cm}cm`);
-      
+
       return `
         <div class="d-flex justify-content-between align-items-center py-2" style="border-bottom: 1px solid var(--border);">
           <div>
@@ -845,99 +1066,116 @@ async function loadMetricsHistory() {
           <button class="btn btn-sm btn-outline-danger" onclick="deleteMetric(${m.id})" title="Delete">✕</button>
         </div>`;
     }).join('');
-    
+
     document.getElementById('metricsHistoryList').innerHTML = html;
-    
+
     // Render chart
     renderMetricsChart(data.metrics);
-    
+
   } catch(err) {
-    document.getElementById('metricsHistoryLoading').innerHTML = '<div class="alert alert-danger">Failed to load metrics history</div>';
+    document.getElementById('metricsHistoryLoading').innerHTML = `<div class="alert alert-danger">Failed to load metrics history: ${escHtml(err.message)}</div>`;
   }
 }
 
 function renderMetricsChart(metrics) {
-  const metricKey = document.getElementById('chartMetricSelect')?.value || 'weight_kg';
+  const canvas = document.getElementById('metricsChart');
+  const noDataDiv = document.getElementById('chartNoData');
   
+  if (!canvas) {
+    console.error('Chart canvas not found');
+    return;
+  }
+
+  const metricKey = document.getElementById('chartMetricSelect')?.value || 'weight_kg';
+
   // Filter out entries without the selected metric
   const validData = metrics.filter(m => m[metricKey] !== null && m[metricKey] !== undefined)
     .reverse(); // Chronological order
-  
+
   if (validData.length === 0) {
-    document.getElementById('chartNoData').style.display = 'block';
+    noDataDiv.style.display = 'block';
+    canvas.style.display = 'none';
     if (metricsChart) {
       metricsChart.destroy();
       metricsChart = null;
     }
     return;
   }
-  
-  document.getElementById('chartNoData').style.display = 'none';
-  
+
+  noDataDiv.style.display = 'none';
+  canvas.style.display = 'block';
+
   const labels = validData.map(m => {
     const date = new Date(m.recorded_at);
     return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   });
   const values = validData.map(m => m[metricKey]);
-  
-  const ctx = document.getElementById('metricsChart');
-  
+
   if (metricsChart) {
     metricsChart.destroy();
   }
-  
-  metricsChart = new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels,
-      datasets: [{
-        label: metricKey.replace('_', ' ').toUpperCase(),
-        data: values,
-        borderColor: '#e94560',
-        backgroundColor: 'rgba(233, 69, 96, 0.1)',
-        borderWidth: 2,
-        fill: true,
-        tension: 0.3,
-        pointBackgroundColor: '#e94560',
-        pointBorderColor: '#e94560',
-        pointRadius: 4,
-        pointHoverRadius: 6
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: {
-          labels: { color: '#eaeaea' }
-        }
+
+  try {
+    metricsChart = new Chart(canvas, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{
+          label: metricKey.replace(/_/g, ' ').toUpperCase(),
+          data: values,
+          borderColor: '#e94560',
+          backgroundColor: 'rgba(233, 69, 96, 0.1)',
+          borderWidth: 2,
+          fill: true,
+          tension: 0.3,
+          pointBackgroundColor: '#e94560',
+          pointBorderColor: '#e94560',
+          pointRadius: 4,
+          pointHoverRadius: 6
+        }]
       },
-      scales: {
-        x: {
-          ticks: { color: '#a0a0b0' },
-          grid: { color: 'rgba(42, 42, 74, 0.5)' }
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            labels: { color: '#eaeaea' }
+          }
         },
-        y: {
-          ticks: { color: '#a0a0b0' },
-          grid: { color: 'rgba(42, 42, 74, 0.5)' }
+        scales: {
+          x: {
+            ticks: { color: '#a0a0b0' },
+            grid: { color: 'rgba(42, 42, 74, 0.5)' }
+          },
+          y: {
+            ticks: { color: '#a0a0b0' },
+            grid: { color: 'rgba(42, 42, 74, 0.5)' }
+          }
         }
       }
-    }
-  });
+    });
+  } catch(err) {
+    console.error('Chart rendering error:', err);
+    noDataDiv.style.display = 'block';
+    noDataDiv.innerHTML = `<div class="alert alert-warning">Chart error: ${escHtml(err.message)}</div>`;
+  }
 }
 
 async function deleteMetric(id) {
   if (!confirm('Delete this metrics entry?')) return;
-  
+
   try {
     const res = await fetch(`/api/profile/metrics/${id}`, {
       method: 'DELETE',
       headers: { 'Authorization': 'Bearer ' + token }
     });
-    if (!res.ok) throw new Error('Failed to delete');
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || 'Failed to delete');
+    }
     await loadMetricsHistory();
   } catch(err) {
-    alert('Failed to delete metrics entry');
+    alert('Failed to delete metrics entry: ' + err.message);
   }
 }
 

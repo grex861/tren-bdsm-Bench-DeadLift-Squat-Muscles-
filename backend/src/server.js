@@ -7,7 +7,7 @@ const { initializeDatabase } = require('./database');
 
 const authRoutes = require('./routes/auth');
 const nutritionRoutes = require('./routes/nutrition');
-const chatRoutes = require('./routes/chat');
+const recommendationsRoutes = require('./routes/recommendations');
 const profileRoutes = require('./routes/profile');
 
 const app = express();
@@ -29,7 +29,7 @@ app.use(express.static(path.join(__dirname, '..', '..', 'frontend', 'static')));
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/nutrition', nutritionRoutes);
-app.use('/api/chat', chatRoutes);
+app.use('/api/recommendations', recommendationsRoutes);
 app.use('/api/profile', profileRoutes);
 
 // Health check

@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const { getDbConnection } = require('../database');
 
 const router = express.Router();
+const db = getDbConnection();
 
 // POST /api/auth/register
 router.post('/register', (req, res) => {
@@ -16,8 +17,6 @@ router.post('/register', (req, res) => {
   if (password.length < 6) {
     return res.status(400).json({ error: 'Password must be at least 6 characters' });
   }
-
-  const db = getDbConnection();
 
   bcrypt.hash(password, 10, (err, passwordHash) => {
     if (err) {
@@ -41,8 +40,6 @@ router.post('/register', (req, res) => {
         token,
       });
     });
-
-    db.close();
   });
 });
 
@@ -54,29 +51,23 @@ router.post('/login', (req, res) => {
     return res.status(400).json({ error: 'Email and password are required' });
   }
 
-  const db = getDbConnection();
-
   const query = `SELECT id, username, email, password_hash FROM users WHERE email = ?`;
   db.get(query, [email], (err, user) => {
     if (err) {
-      db.close();
       return res.status(500).json({ error: 'Internal server error' });
     }
 
     if (!user) {
-      db.close();
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
     bcrypt.compare(password, user.password_hash, (err, match) => {
       if (err || !match) {
-        db.close();
         return res.status(401).json({ error: 'Invalid credentials' });
       }
 
       const token = jwt.sign({ id: user.id, username: user.username }, process.env.JWT_SECRET, { expiresIn: '7d' });
 
-      db.close();
       res.json({
         message: 'Login successful',
         user: { id: user.id, username: user.username, email: user.email },

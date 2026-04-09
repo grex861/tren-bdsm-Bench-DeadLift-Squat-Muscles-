@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const { getDbConnection } = require('../database');
 
 const router = express.Router();
+const db = getDbConnection();
 
 // Middleware to verify JWT token
 function authenticateToken(req, res, next) {
@@ -24,13 +25,10 @@ function authenticateToken(req, res, next) {
 
 // GET /api/profile - Get user profile info
 router.get('/', authenticateToken, (req, res) => {
-  const db = getDbConnection();
-  
   db.get(
     'SELECT id, username, email, height_cm, weight_kg, age, gender, created_at FROM users WHERE id = ?',
     [req.user.id],
     (err, user) => {
-      db.close();
       if (err) {
         return res.status(500).json({ error: 'Database error' });
       }
@@ -45,8 +43,7 @@ router.get('/', authenticateToken, (req, res) => {
 // PUT /api/profile - Update user profile
 router.put('/', authenticateToken, (req, res) => {
   const { height_cm, weight_kg, age, gender } = req.body;
-  const db = getDbConnection();
-  
+
   db.run(
     `UPDATE users SET 
       height_cm = COALESCE(?, height_cm),
@@ -57,7 +54,6 @@ router.put('/', authenticateToken, (req, res) => {
     WHERE id = ?`,
     [height_cm, weight_kg, age, gender, req.user.id],
     function (err) {
-      db.close();
       if (err) {
         console.error('Profile update error:', err.message);
         return res.status(500).json({ error: 'Database error: ' + err.message });
@@ -85,8 +81,6 @@ router.post('/metrics', authenticateToken, (req, res) => {
     return res.status(400).json({ error: 'Weight is required' });
   }
 
-  const db = getDbConnection();
-  
   db.run(
     `INSERT INTO user_metrics (
       user_id, weight_kg, height_cm, body_fat_percent, 
@@ -105,7 +99,6 @@ router.post('/metrics', authenticateToken, (req, res) => {
       notes || null,
     ],
     function (err) {
-      db.close();
       if (err) {
         return res.status(500).json({ error: 'Database error' });
       }
@@ -119,13 +112,10 @@ router.post('/metrics', authenticateToken, (req, res) => {
 
 // GET /api/profile/metrics - Get all metrics history for user
 router.get('/metrics', authenticateToken, (req, res) => {
-  const db = getDbConnection();
-  
   db.all(
     'SELECT * FROM user_metrics WHERE user_id = ? ORDER BY recorded_at DESC',
     [req.user.id],
     (err, metrics) => {
-      db.close();
       if (err) {
         return res.status(500).json({ error: 'Database error' });
       }
@@ -137,13 +127,11 @@ router.get('/metrics', authenticateToken, (req, res) => {
 // DELETE /api/profile/metrics/:id - Delete a specific metrics entry
 router.delete('/metrics/:id', authenticateToken, (req, res) => {
   const { id } = req.params;
-  const db = getDbConnection();
-  
+
   db.run(
     'DELETE FROM user_metrics WHERE id = ? AND user_id = ?',
     [id, req.user.id],
     function (err) {
-      db.close();
       if (err) {
         return res.status(500).json({ error: 'Database error' });
       }
