@@ -8,7 +8,7 @@
     "dev": "nodemon src/server.js",
     "demo": "node scripts/demo.js",
     "test": "node --test --test-concurrency=1 tests/*.test.js",
-    "lint": "eslint --config ../eslint.config.cjs src tests scripts test-api.js playwright.config.js ../frontend/static/js",
+    "lint": "node scripts/lint.js",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm test"
   },
