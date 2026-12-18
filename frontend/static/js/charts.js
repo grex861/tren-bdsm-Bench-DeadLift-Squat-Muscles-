@@ -52,7 +52,7 @@ export function trendChart(container, { large = false } = {}) {
           labels: entries.map((row) => date(row.recorded_at)),
           datasets: [{
             data: entries.map((row) => row[metric]),
-            borderColor: '#e87c49', borderWidth: 2.5, tension: .24,
+            borderColor: '#d36a37', borderWidth: 2.5, tension: .24,
             fill: true,
             backgroundColor(context) {
               const gradient = context.chart.ctx.createLinearGradient(0, 0, 0, context.chart.height || 240);
@@ -61,7 +61,7 @@ export function trendChart(container, { large = false } = {}) {
               return gradient;
             },
             pointRadius: entries.length > 15 ? 0 : 3.5,
-            pointHoverRadius: 5, pointBackgroundColor: '#fff', pointBorderColor: '#e87c49', pointBorderWidth: 2,
+            pointHoverRadius: 5, pointBackgroundColor: '#fff', pointBorderColor: '#d36a37', pointBorderWidth: 2,
           }],
         },
         options: {
@@ -74,8 +74,8 @@ export function trendChart(container, { large = false } = {}) {
             tooltip: { backgroundColor: '#293d30', padding: 12, cornerRadius: 8, displayColors: false, callbacks: { title: (items) => date(entries[items[0].dataIndex].recorded_at, { year: 'numeric' }), label: (item) => `${label}: ${number(item.parsed.y)} ${unit}` } },
           },
           scales: {
-            x: { grid: { display: false }, border: { display: false }, ticks: { color: '#8a958b', font: { size: 10 }, maxTicksLimit: 6, maxRotation: 0 } },
-            y: { border: { display: false }, grid: { color: '#f0f3ec', drawTicks: false }, ticks: { color: '#8a958b', font: { size: 10 }, padding: 12, maxTicksLimit: 5, callback: (value) => `${number(value)} ${unit}` } },
+            x: { grid: { display: false }, border: { display: false }, ticks: { color: '#637267', font: { size: 10 }, maxTicksLimit: 6, maxRotation: 0 } },
+            y: { border: { display: false }, grid: { color: '#f0f3ec', drawTicks: false }, ticks: { color: '#637267', font: { size: 10 }, padding: 12, maxTicksLimit: 5, callback: (value) => `${number(value)} ${unit}` } },
           },
         },
       });
