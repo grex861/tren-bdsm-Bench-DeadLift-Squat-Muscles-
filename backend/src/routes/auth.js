@@ -1,80 +1,44 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
-const { getDbConnection } = require('../database');
+const { rateLimit } = require('express-rate-limit');
+const { HttpError, asyncRoute } = require('../errors');
+const { credentials } = require('../validation');
+const { PUBLIC_USER_COLUMNS, signToken } = require('../middleware/auth');
 
-const router = express.Router();
-const db = getDbConnection();
-
-// POST /api/auth/register
-router.post('/register', (req, res) => {
-  const { username, email, password } = req.body;
-
-  if (!username || !email || !password) {
-    return res.status(400).json({ error: 'Username, email, and password are required' });
-  }
-
-  if (password.length < 6) {
-    return res.status(400).json({ error: 'Password must be at least 6 characters' });
-  }
-
-  bcrypt.hash(password, 10, (err, passwordHash) => {
-    if (err) {
-      return res.status(500).json({ error: 'Internal server error' });
+function authRoutes(db, config) {
+  const router = express.Router();
+  router.use(rateLimit({
+    windowMs: 15 * 60 * 1000, limit: config.rateLimits.auth,
+    standardHeaders: 'draft-8', legacyHeaders: false, skipSuccessfulRequests: true,
+    message: { error: 'Слишком много попыток входа. Попробуйте через 15 минут.', code: 'RATE_LIMITED' },
+  }));
+  router.post('/register', asyncRoute(async (req, res) => {
+    const { email, password, username } = credentials(req.body, true);
+    const existing = await db.get('SELECT id FROM users WHERE lower(email) = ? OR username = ?', [email, username]);
+    if (existing) throw new HttpError(409, 'Такое имя или email уже используется.', undefined, 'ACCOUNT_EXISTS');
+    const passwordHash = await bcrypt.hash(password, 10);
+    let result;
+    try {
+      result = await db.run('INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)', [username, email, passwordHash]);
+    } catch (error) {
+      if ([1555, 2067].includes(error.errcode)) throw new HttpError(409, 'Такое имя или email уже используется.', undefined, 'ACCOUNT_EXISTS');
+      throw error;
     }
+    const user = await db.get(`SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE id = ?`, [result.lastID]);
+    res.status(201).json({ user, token: signToken(user, config.secret) });
+  }));
+  router.post('/login', asyncRoute(async (req, res) => {
+    const { email, password } = credentials(req.body);
+    const record = await db.get('SELECT * FROM users WHERE lower(email) = ?', [email]);
+    if (!record || !await bcrypt.compare(password, record.password_hash)) throw new HttpError(401, 'Неверный email или пароль.', undefined, 'INVALID_CREDENTIALS');
+    const user = await db.get(`SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE id = ?`, [record.id]);
+    res.json({ user, token: signToken(user, config.secret) });
+  }));
+  if (config.demo) router.post('/demo', asyncRoute(async (_req, res) => {
+    const user = await db.get(`SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE email = ?`, ['demo@tren.local']);
+    res.json({ user, token: signToken(user, config.secret) });
+  }));
+  return router;
+}
 
-    const query = `INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)`;
-    db.run(query, [username, email, passwordHash], function (err) {
-      if (err) {
-        if (err.message.includes('UNIQUE constraint')) {
-          return res.status(409).json({ error: 'Username or email already exists' });
-        }
-        return res.status(500).json({ error: 'Failed to create user' });
-      }
-
-      const token = jwt.sign({ id: this.lastID, username }, process.env.JWT_SECRET, { expiresIn: '7d' });
-
-      res.status(201).json({
-        message: 'User registered successfully',
-        user: { id: this.lastID, username, email },
-        token,
-      });
-    });
-  });
-});
-
-// POST /api/auth/login
-router.post('/login', (req, res) => {
-  const { email, password } = req.body;
-
-  if (!email || !password) {
-    return res.status(400).json({ error: 'Email and password are required' });
-  }
-
-  const query = `SELECT id, username, email, password_hash FROM users WHERE email = ?`;
-  db.get(query, [email], (err, user) => {
-    if (err) {
-      return res.status(500).json({ error: 'Internal server error' });
-    }
-
-    if (!user) {
-      return res.status(401).json({ error: 'Invalid credentials' });
-    }
-
-    bcrypt.compare(password, user.password_hash, (err, match) => {
-      if (err || !match) {
-        return res.status(401).json({ error: 'Invalid credentials' });
-      }
-
-      const token = jwt.sign({ id: user.id, username: user.username }, process.env.JWT_SECRET, { expiresIn: '7d' });
-
-      res.json({
-        message: 'Login successful',
-        user: { id: user.id, username: user.username, email: user.email },
-        token,
-      });
-    });
-  });
-});
-
-module.exports = router;
+module.exports = { authRoutes };

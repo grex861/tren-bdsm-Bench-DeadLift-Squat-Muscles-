@@ -1,61 +1,38 @@
-require('dotenv').config();
-const express = require('express');
-const cors = require('cors');
-const path = require('path');
-const fs = require('fs');
-const { initializeDatabase } = require('./database');
+const path = require('node:path');
+require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
+const { createApp } = require('./app');
 
-const authRoutes = require('./routes/auth');
-const nutritionRoutes = require('./routes/nutrition');
-const recommendationsRoutes = require('./routes/recommendations');
-const profileRoutes = require('./routes/profile');
-
-const app = express();
-const PORT = process.env.PORT || 5000;
-
-// Ensure data directory exists
-const dataDir = path.join(__dirname, '..', 'data');
-if (!fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true });
+async function start() {
+  const app = await createApp();
+  const { port, host, demo } = app.locals.config;
+  const server = app.listen(port, host, () => {
+    console.log(`TREN listening on http://${host}:${port}${demo ? ' (demo: synthetic data, in-memory database)' : ''}`);
+  });
+  server.on('error', async (error) => {
+    console.error('HTTP server failed:', error.code);
+    await app.locals.close();
+    process.exitCode = 1;
+  });
+  let stopping = false;
+  const shutdown = () => {
+    if (stopping) return;
+    stopping = true;
+    const timeout = setTimeout(() => process.exit(1), 10000);
+    timeout.unref();
+    server.close(async () => {
+      try { await app.locals.close(); }
+      catch { process.exitCode = 1; }
+      clearTimeout(timeout);
+    });
+    server.closeIdleConnections();
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+  return server;
 }
 
-// Middleware
-app.use(cors());
-app.use(express.json());
-
-// Serve static files from frontend
-app.use(express.static(path.join(__dirname, '..', '..', 'frontend', 'static')));
-
-// API Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/nutrition', nutritionRoutes);
-app.use('/api/recommendations', recommendationsRoutes);
-app.use('/api/profile', profileRoutes);
-
-// Health check
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+if (require.main === module) start().catch((error) => {
+  console.error('Startup failed:', error.message);
+  process.exitCode = 1;
 });
-
-// Fallback to frontend for SPA routing
-app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, '..', '..', 'frontend', 'static', 'index.html'));
-});
-
-// Error handling middleware
-app.use((err, req, res, _next) => {
-  console.error(err.stack);
-  res.status(500).json({ error: 'Something went wrong!' });
-});
-
-// Initialize DB and start server
-initializeDatabase()
-  .then(() => {
-    app.listen(PORT, () => {
-      console.log(`🚀 TREN server running on port ${PORT}`);
-    });
-  })
-  .catch((err) => {
-    console.error('Failed to initialize database:', err);
-    process.exit(1);
-  });
+module.exports = { start };

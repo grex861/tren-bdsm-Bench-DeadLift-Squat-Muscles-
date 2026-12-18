@@ -17,6 +17,12 @@ frontend/build/
 # OS
 .DS_Store
 Thumbs.db
+.directory
+
+# Browser test artifacts
+test-results/
+playwright-report/
+coverage/
 
 # Logs
 *.log

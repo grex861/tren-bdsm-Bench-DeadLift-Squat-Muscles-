@@ -1,146 +1,48 @@
 const express = require('express');
-const jwt = require('jsonwebtoken');
-const { getDbConnection } = require('../database');
+const { HttpError, asyncRoute } = require('../errors');
+const { PROFILE_RULES, METRIC_RULES, validateFields, integerParam } = require('../validation');
+const { PUBLIC_USER_COLUMNS } = require('../middleware/auth');
 
-const router = express.Router();
-const db = getDbConnection();
+const utcDate = (value) => value && !value.includes('T') ? value.replace(' ', 'T') + 'Z' : value;
 
-// Middleware to verify JWT token
-function authenticateToken(req, res, next) {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-
-  if (!token) {
-    return res.status(401).json({ error: 'Authentication required' });
-  }
-
-  jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
-    if (err) {
-      return res.status(403).json({ error: 'Invalid or expired token' });
-    }
-    req.user = decoded;
-    next();
-  });
+function profileRoutes(db, auth) {
+  const router = express.Router();
+  router.use(auth);
+  router.get('/', (req, res) => res.json({ user: req.user }));
+  router.put('/', asyncRoute(async (req, res) => {
+    const values = validateFields(req.body, PROFILE_RULES);
+    const keys = Object.keys(values);
+    if (!keys.length) throw new HttpError(400, 'Укажите данные для обновления.');
+    await db.run(`UPDATE users SET ${keys.map((key) => `${key} = ?`).join(', ')}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, [...keys.map((key) => values[key]), req.user.id]);
+    const user = await db.get(`SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE id = ?`, [req.user.id]);
+    res.json({ user, message: 'Профиль сохранён.' });
+  }));
+  router.post('/metrics', asyncRoute(async (req, res) => {
+    const values = validateFields(req.body, METRIC_RULES, ['weight_kg']);
+    const keys = Object.keys(values);
+    const result = await db.transaction(async (tx) => {
+      const inserted = await tx.run(`INSERT INTO user_metrics (user_id, ${keys.join(', ')}) VALUES (?, ${keys.map(() => '?').join(', ')})`, [req.user.id, ...keys.map((key) => values[key])]);
+      await tx.run("UPDATE users SET weight_kg = ?, height_cm = COALESCE(?, height_cm), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?", [values.weight_kg, values.height_cm ?? null, req.user.id]);
+      return inserted;
+    });
+    const metric = await db.get('SELECT * FROM user_metrics WHERE id = ?', [result.lastID]);
+    const user = await db.get(`SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE id = ?`, [req.user.id]);
+    res.status(201).json({ metric, user, metrics_id: result.lastID, message: 'Замер добавлен. Вес и рост в профиле обновлены.' });
+  }));
+  router.get('/metrics', asyncRoute(async (req, res) => {
+    const limit = integerParam(req.query.limit, 100, 1, 200, 'limit');
+    const offset = integerParam(req.query.offset, 0, 0, 1000000, 'offset');
+    const { total } = await db.get('SELECT COUNT(*) AS total FROM user_metrics WHERE user_id = ?', [req.user.id]);
+    const metrics = await db.all('SELECT * FROM user_metrics WHERE user_id = ? ORDER BY recorded_at DESC, id DESC LIMIT ? OFFSET ?', [req.user.id, limit, offset]);
+    res.json({ metrics: metrics.map((row) => ({ ...row, recorded_at: utcDate(row.recorded_at) })), total, limit, offset, has_more: offset + metrics.length < total });
+  }));
+  router.delete('/metrics/:id', asyncRoute(async (req, res) => {
+    const id = integerParam(req.params.id, undefined, 1, Number.MAX_SAFE_INTEGER, 'id');
+    const { changes } = await db.run('DELETE FROM user_metrics WHERE id = ? AND user_id = ?', [id, req.user.id]);
+    if (!changes) throw new HttpError(404, 'Замер не найден.');
+    res.json({ message: 'Замер удалён. Текущий вес в профиле сохранён.' });
+  }));
+  return router;
 }
 
-// GET /api/profile - Get user profile info
-router.get('/', authenticateToken, (req, res) => {
-  db.get(
-    'SELECT id, username, email, height_cm, weight_kg, age, gender, created_at FROM users WHERE id = ?',
-    [req.user.id],
-    (err, user) => {
-      if (err) {
-        return res.status(500).json({ error: 'Database error' });
-      }
-      if (!user) {
-        return res.status(404).json({ error: 'User not found' });
-      }
-      res.json({ user });
-    }
-  );
-});
-
-// PUT /api/profile - Update user profile
-router.put('/', authenticateToken, (req, res) => {
-  const { height_cm, weight_kg, age, gender } = req.body;
-
-  db.run(
-    `UPDATE users SET 
-      height_cm = COALESCE(?, height_cm),
-      weight_kg = COALESCE(?, weight_kg),
-      age = COALESCE(?, age),
-      gender = COALESCE(?, gender),
-      updated_at = CURRENT_TIMESTAMP
-    WHERE id = ?`,
-    [height_cm, weight_kg, age, gender, req.user.id],
-    function (err) {
-      if (err) {
-        console.error('Profile update error:', err.message);
-        return res.status(500).json({ error: 'Database error: ' + err.message });
-      }
-      res.json({ message: 'Profile updated successfully' });
-    }
-  );
-});
-
-// POST /api/profile/metrics - Save a new metrics entry
-router.post('/metrics', authenticateToken, (req, res) => {
-  const {
-    weight_kg,
-    height_cm,
-    body_fat_percent,
-    chest_cm,
-    waist_cm,
-    hips_cm,
-    biceps_cm,
-    thighs_cm,
-    notes,
-  } = req.body;
-
-  if (!weight_kg) {
-    return res.status(400).json({ error: 'Weight is required' });
-  }
-
-  db.run(
-    `INSERT INTO user_metrics (
-      user_id, weight_kg, height_cm, body_fat_percent, 
-      chest_cm, waist_cm, hips_cm, biceps_cm, thighs_cm, notes
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      req.user.id,
-      weight_kg,
-      height_cm || null,
-      body_fat_percent || null,
-      chest_cm || null,
-      waist_cm || null,
-      hips_cm || null,
-      biceps_cm || null,
-      thighs_cm || null,
-      notes || null,
-    ],
-    function (err) {
-      if (err) {
-        return res.status(500).json({ error: 'Database error' });
-      }
-      res.json({
-        message: 'Metrics saved successfully',
-        metrics_id: this.lastID,
-      });
-    }
-  );
-});
-
-// GET /api/profile/metrics - Get all metrics history for user
-router.get('/metrics', authenticateToken, (req, res) => {
-  db.all(
-    'SELECT * FROM user_metrics WHERE user_id = ? ORDER BY recorded_at DESC',
-    [req.user.id],
-    (err, metrics) => {
-      if (err) {
-        return res.status(500).json({ error: 'Database error' });
-      }
-      res.json({ metrics });
-    }
-  );
-});
-
-// DELETE /api/profile/metrics/:id - Delete a specific metrics entry
-router.delete('/metrics/:id', authenticateToken, (req, res) => {
-  const { id } = req.params;
-
-  db.run(
-    'DELETE FROM user_metrics WHERE id = ? AND user_id = ?',
-    [id, req.user.id],
-    function (err) {
-      if (err) {
-        return res.status(500).json({ error: 'Database error' });
-      }
-      if (this.changes === 0) {
-        return res.status(404).json({ error: 'Metrics entry not found' });
-      }
-      res.json({ message: 'Metrics entry deleted' });
-    }
-  );
-});
-
-module.exports = router;
+module.exports = { profileRoutes };
