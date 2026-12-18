@@ -96,9 +96,14 @@ test('LLM requests receive bounded own history and fall back safely on provider 
   const client = { chat: { completions: { async create(body) { calls.push(body); if (calls.length === 2) throw new Error('test-provider-secret-must-not-leak'); return { choices: [{ message: { content: 'Тестовый ответ модели.' } }] }; } } } };
   const { request, register } = await fixture(t, { client });
   const { token } = await register();
+  await request('/api/profile', { method: 'PUT', token, body: profile });
   const ai = await request('/api/chat', { method: 'POST', token, body: { message: 'привет' } });
   assert.equal(ai.data.mode, 'llm');
   assert.equal(ai.data.response, 'Тестовый ответ модели.');
+  const context = JSON.parse(calls[0].messages[1].content);
+  assert.equal(context.nutrition.target_calories, 2298);
+  assert.equal(context.profile.email, undefined);
+  assert.equal(context.profile.password_hash, undefined);
   const fallback = await request('/api/chat', { method: 'POST', token, body: { message: 'привет' } });
   assert.equal(fallback.data.mode, 'offline');
   assert.equal(fallback.data.fallback, true);

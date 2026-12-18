@@ -10,7 +10,8 @@
     "test": "node --test --test-concurrency=1 tests/*.test.js",
     "lint": "node scripts/lint.js",
     "test:e2e": "playwright test",
-    "check": "npm run lint && npm test"
+    "check": "npm run lint && npm test",
+    "screenshots": "node scripts/screenshots.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
